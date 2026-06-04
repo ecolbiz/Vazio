@@ -14,14 +14,25 @@ exports.uploadAudio = async (req, res) => {
 
   (async () => {
     try {
-      const transcriptRaw = await transcribeAudio(req.file.path, req.user.companyId);
+      const { text: transcriptRaw, durationSeconds, provider } = await transcribeAudio(req.file.path, req.user.companyId);
       const structured = parseStructuredText(transcriptRaw);
-      await prisma.audio.update({ where: { id: audio.id }, data: { ...structured, transcriptRaw, status: 'TRANSCRIBED' } });
+      await prisma.audio.update({ where: { id: audio.id }, data: { ...structured, transcriptRaw, status: 'TRANSCRIBED', durationSeconds } });
       await prisma.transcription.upsert({
         where: { audioId: audio.id },
         create: { audioId: audio.id, fullText: transcriptRaw, fields: {} },
         update: { fullText: transcriptRaw },
       });
+      if (req.user.companyId && durationSeconds) {
+        prisma.tokenUsage.create({
+          data: {
+            companyId: req.user.companyId,
+            audioId: audio.id,
+            type: 'transcription',
+            provider,
+            durationSeconds,
+          },
+        }).catch(() => null);
+      }
     } catch (err) {
       console.error('[transcription error]', err?.message ?? err);
       await prisma.audio.update({ where: { id: audio.id }, data: { status: 'FAILED' } });

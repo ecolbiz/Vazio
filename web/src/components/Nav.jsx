@@ -24,6 +24,9 @@ export default function Nav({ onLogout, user }) {
             <NavLink to="/sa-config" style={({ isActive }) => ({ ...styles.link, ...(isActive ? styles.active : {}) })}>
               Configurações
             </NavLink>
+            <NavLink to="/cobranca" style={({ isActive }) => ({ ...styles.link, ...(isActive ? styles.active : {}) })}>
+              Cobrança
+            </NavLink>
           </>
         ) : (
           <>

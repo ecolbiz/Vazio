@@ -495,22 +495,26 @@ export default function Settings({ token, user }) {
             {saved && <span style={{ ...styles.hint, color: '#22c55e' }}>✓ Salvo</span>}
           </div>
           <div style={styles.providerGrid}>
-            <ProviderCard
-              id="groq"
-              label="Groq — Whisper large-v3"
-              description="Gratuito para uso pessoal. Mais rápido e preciso que o whisper-1. Recomendado."
-              active={settings.provider === 'groq'}
-              keySet={settings.groqKeySet}
-              onSelect={handleSelectProvider}
-            />
-            <ProviderCard
-              id="openai"
-              label="OpenAI — Whisper-1"
-              description="Pago por minuto de áudio (~$0.006/min). Requer créditos na conta OpenAI."
-              active={settings.provider === 'openai'}
-              keySet={settings.openaiKeySet}
-              onSelect={handleSelectProvider}
-            />
+            {(!settings.allowedProviders || settings.allowedProviders.includes('groq')) && (
+              <ProviderCard
+                id="groq"
+                label="Groq — Whisper large-v3"
+                description="Gratuito para uso pessoal. Mais rápido e preciso que o whisper-1. Recomendado."
+                active={settings.provider === 'groq'}
+                keySet={settings.groqKeySet}
+                onSelect={handleSelectProvider}
+              />
+            )}
+            {(!settings.allowedProviders || settings.allowedProviders.includes('openai')) && (
+              <ProviderCard
+                id="openai"
+                label="OpenAI — Whisper-1"
+                description="Pago por minuto de áudio (~$0.006/min). Requer créditos na conta OpenAI."
+                active={settings.provider === 'openai'}
+                keySet={settings.openaiKeySet}
+                onSelect={handleSelectProvider}
+              />
+            )}
           </div>
         </div>
 

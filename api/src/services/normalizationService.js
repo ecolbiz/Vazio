@@ -12,13 +12,13 @@ const FORMAT_HINTS = {
 };
 
 async function normalizeFields(fullText, currentFields, keywords, companyId) {
-  if (!keywords || keywords.length === 0) return currentFields;
+  if (!keywords || keywords.length === 0) return { fields: currentFields, tokens: null, provider: null };
 
   const normalizable = keywords.filter((kw) => {
     const type = typeof kw === 'string' ? 'String' : kw.type;
     return type !== 'Dropdown';
   });
-  if (normalizable.length === 0) return currentFields;
+  if (normalizable.length === 0) return { fields: currentFields, tokens: null, provider: null };
 
   const fieldDescriptions = normalizable
     .map((kw) => {
@@ -54,7 +54,7 @@ Rules:
 Return ONLY a flat JSON object mapping each field name to its normalized value string.`;
 
   const cfg = await getEffectiveConfig(companyId);
-  let raw;
+  let raw, usage;
 
   if (cfg.provider === 'openai') {
     const client = new OpenAI({ apiKey: cfg.openaiKey });
@@ -64,6 +64,7 @@ Return ONLY a flat JSON object mapping each field name to its normalized value s
       messages: [{ role: 'user', content: prompt }],
     });
     raw = JSON.parse(completion.choices[0].message.content);
+    usage = completion.usage;
   } else {
     const client = new Groq({ apiKey: cfg.groqKey });
     const completion = await client.chat.completions.create({
@@ -72,6 +73,7 @@ Return ONLY a flat JSON object mapping each field name to its normalized value s
       messages: [{ role: 'user', content: prompt }],
     });
     raw = JSON.parse(completion.choices[0].message.content);
+    usage = completion.usage;
   }
 
   const merged = { ...currentFields };
@@ -79,7 +81,16 @@ Return ONLY a flat JSON object mapping each field name to its normalized value s
     const name = typeof kw === 'string' ? kw : kw.name;
     if (raw[name] !== undefined) merged[name] = String(raw[name]);
   }
-  return merged;
+
+  return {
+    fields: merged,
+    tokens: usage ? {
+      prompt: usage.prompt_tokens,
+      completion: usage.completion_tokens,
+      total: usage.total_tokens,
+    } : null,
+    provider: cfg.provider,
+  };
 }
 
 module.exports = { normalizeFields };

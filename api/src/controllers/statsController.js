@@ -30,7 +30,8 @@ exports.getStats = async (req, res) => {
           AND (ks.webhook::jsonb->>'url') IS NOT NULL
           AND (ks.webhook::jsonb->>'url') <> ''
         THEN a.id END)::int                                                         AS "withWebhook",
-      COALESCE(SUM(a."fileSize"), 0)::bigint                                        AS "totalBytes"
+      COALESCE(SUM(a."fileSize"), 0)::bigint                                        AS "totalBytes",
+      COALESCE(SUM(a."durationSeconds"), 0)                                         AS "totalDurationSeconds"
     FROM "Company" c
     LEFT JOIN "Audio" a ON a."companyId" = c.id AND a."createdAt" >= ${since}
     LEFT JOIN "Transcription" t ON t."audioId" = a.id
@@ -58,10 +59,11 @@ exports.getStats = async (req, res) => {
       audios:      acc.audios      + toNum(c.audios),
       transcribed: acc.transcribed + toNum(c.transcribed),
       audited:     acc.audited     + toNum(c.audited),
-      withWebhook: acc.withWebhook + toNum(c.withWebhook),
-      totalBytes:  acc.totalBytes  + toNum(c.totalBytes),
+      withWebhook:          acc.withWebhook          + toNum(c.withWebhook),
+      totalBytes:           acc.totalBytes           + toNum(c.totalBytes),
+      totalDurationSeconds: acc.totalDurationSeconds + (Number(c.totalDurationSeconds) || 0),
     }),
-    { companies: 0, audios: 0, transcribed: 0, audited: 0, withWebhook: 0, totalBytes: 0 }
+    { companies: 0, audios: 0, transcribed: 0, audited: 0, withWebhook: 0, totalBytes: 0, totalDurationSeconds: 0 }
   );
 
   res.json({
@@ -72,8 +74,9 @@ exports.getStats = async (req, res) => {
       transcribed: toNum(c.transcribed),
       audited:     toNum(c.audited),
       withWebhook: toNum(c.withWebhook),
-      unaudited:   toNum(c.transcribed) - toNum(c.audited),
-      totalBytes:  toNum(c.totalBytes),
+      unaudited:            toNum(c.transcribed) - toNum(c.audited),
+      totalBytes:           toNum(c.totalBytes),
+      totalDurationSeconds: Number(c.totalDurationSeconds) || 0,
     })),
     evolution: evolution.map((e) => ({
       date:    e.date instanceof Date ? e.date.toISOString() : String(e.date),

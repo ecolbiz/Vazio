@@ -117,13 +117,28 @@ exports.normalize = async (req, res) => {
     t.keywordSet?.keywords ||
     Object.keys(t.fields || {}).map((k) => ({ name: k, type: 'String' }));
 
-  const normalized = await normalizeFields(t.fullText, t.fields || {}, keywords, audio.companyId);
+  const { fields: normalized, tokens, provider } = await normalizeFields(t.fullText, t.fields || {}, keywords, audio.companyId);
 
   const updated = await prisma.transcription.update({
     where: { audioId: id },
     data: { fields: normalized },
     include: INCLUDE,
   });
+
+  if (audio.companyId && tokens) {
+    prisma.tokenUsage.create({
+      data: {
+        companyId: audio.companyId,
+        audioId: id,
+        type: 'normalization',
+        provider,
+        promptTokens: tokens.prompt,
+        completionTokens: tokens.completion,
+        totalTokens: tokens.total,
+      },
+    }).catch(() => null);
+  }
+
   res.json(updated);
 };
 

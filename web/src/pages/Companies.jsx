@@ -5,8 +5,11 @@ function fmt(iso) {
   return new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
 }
 
+const PROVIDERS = ['groq', 'openai'];
+
 export default function Companies({ token }) {
   const [companies, setCompanies] = useState([]);
+  const [plans, setPlans] = useState([]);
   const [loading, setLoading] = useState(true);
   const [toggling, setToggling] = useState(null);
   const [showForm, setShowForm] = useState(false);
@@ -15,15 +18,59 @@ export default function Companies({ token }) {
   const [creating, setCreating] = useState(false);
   const [expandedId, setExpandedId] = useState(null);
   const [companyUsers, setCompanyUsers] = useState({});
+  const [editingId, setEditingId] = useState(null);
+  const [editForm, setEditForm] = useState({ name: '', subscriptionPlanId: '', allowedProviders: [] });
+  const [editSaving, setEditSaving] = useState(false);
 
   async function load() {
     setLoading(true);
-    const res = await apiFetch('/super-admin/companies', { token });
-    if (res && res.ok) setCompanies(await res.json());
+    const [cRes, pRes] = await Promise.all([
+      apiFetch('/super-admin/companies', { token }),
+      apiFetch('/super-admin/billing/plans', { token }),
+    ]);
+    if (cRes && cRes.ok) setCompanies(await cRes.json());
+    if (pRes && pRes.ok) setPlans(await pRes.json());
     setLoading(false);
   }
 
   useEffect(() => { load(); }, []);
+
+  function startEdit(c) {
+    setEditingId(c.id);
+    setEditForm({
+      name: c.name,
+      subscriptionPlanId: c.subscriptionPlanId || '',
+      allowedProviders: Array.isArray(c.allowedProviders) ? c.allowedProviders : ['groq', 'openai'],
+    });
+  }
+
+  async function handleEdit(e) {
+    e.preventDefault();
+    setEditSaving(true);
+    const res = await apiFetch(`/super-admin/companies/${editingId}`, {
+      token, method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: editForm.name,
+        subscriptionPlanId: editForm.subscriptionPlanId || null,
+        allowedProviders: editForm.allowedProviders,
+      }),
+    });
+    if (res && res.ok) {
+      const updated = await res.json();
+      setCompanies((prev) => prev.map((c) => c.id === editingId ? { ...c, ...updated } : c));
+      setEditingId(null);
+    }
+    setEditSaving(false);
+  }
+
+  function toggleAllowedProvider(p) {
+    setEditForm((f) => {
+      const has = f.allowedProviders.includes(p);
+      const next = has ? f.allowedProviders.filter((x) => x !== p) : [...f.allowedProviders, p];
+      return { ...f, allowedProviders: next.length ? next : f.allowedProviders };
+    });
+  }
 
   async function handleToggleActive(company) {
     setToggling(company.id);
@@ -116,7 +163,7 @@ export default function Companies({ token }) {
         <table style={s.table}>
           <thead>
             <tr>
-              {['Empresa', 'Status', 'Usuários', 'Gravações', 'Criado em', ''].map((h) => (
+              {['Empresa', 'Plano', 'Status', 'Usuários', 'Gravações', 'Criado em', ''].map((h) => (
                 <th key={h} style={s.th}>{h}</th>
               ))}
             </tr>
@@ -129,6 +176,11 @@ export default function Companies({ token }) {
                 <tr key={c.id} style={{ ...s.tr, ...(c.active ? {} : s.trInactive) }}>
                   <td style={s.td}><span style={s.companyName}>{c.name}</span></td>
                   <td style={s.td}>
+                    <span style={{ fontSize: 12, color: c.subscriptionPlan ? 'var(--accent)' : 'var(--text)' }}>
+                      {c.subscriptionPlan?.name || '—'}
+                    </span>
+                  </td>
+                  <td style={s.td}>
                     <span style={{ ...s.badge, color: c.active ? '#22c55e' : '#ef4444', borderColor: c.active ? '#22c55e' : '#ef4444' }}>
                       {c.active ? 'Ativa' : 'Inativa'}
                     </span>
@@ -140,6 +192,7 @@ export default function Companies({ token }) {
                     <button style={s.usersBtn} onClick={() => loadUsers(c.id)}>
                       {expandedId === c.id ? '▲ Usuários' : '▼ Usuários'}
                     </button>
+                    <button style={s.usersBtn} onClick={() => startEdit(c)}>Editar</button>
                     <button
                       style={{ ...s.toggleBtn, ...(c.active ? s.deactivateBtn : s.activateBtn) }}
                       onClick={() => handleToggleActive(c)}
@@ -149,9 +202,52 @@ export default function Companies({ token }) {
                     </button>
                   </td>
                 </tr>
+                {editingId === c.id && (
+                  <tr key={c.id + '-edit'}>
+                    <td colSpan={7} style={{ ...s.expandedTd, padding: '16px 24px' }}>
+                      <form onSubmit={handleEdit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                        <span style={{ fontWeight: 600, fontSize: 13, color: 'var(--text-h)' }}>Editar empresa</span>
+                        <div style={s.formGrid}>
+                          <div style={s.formGroup}>
+                            <label style={s.label}>Nome</label>
+                            <input style={s.input} value={editForm.name} onChange={(e) => setEditForm((f) => ({ ...f, name: e.target.value }))} />
+                          </div>
+                          <div style={s.formGroup}>
+                            <label style={s.label}>Plano</label>
+                            <select style={s.input} value={editForm.subscriptionPlanId} onChange={(e) => setEditForm((f) => ({ ...f, subscriptionPlanId: e.target.value }))}>
+                              <option value="">Sem plano</option>
+                              {plans.filter((p) => p.active).map((p) => (
+                                <option key={p.id} value={p.id}>{p.name}</option>
+                              ))}
+                            </select>
+                          </div>
+                          <div style={s.formGroup}>
+                            <label style={s.label}>Provedores visíveis</label>
+                            <div style={{ display: 'flex', gap: 12, marginTop: 4 }}>
+                              {PROVIDERS.map((p) => (
+                                <label key={p} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, cursor: 'pointer' }}>
+                                  <input
+                                    type="checkbox"
+                                    checked={editForm.allowedProviders.includes(p)}
+                                    onChange={() => toggleAllowedProvider(p)}
+                                  />
+                                  {p === 'groq' ? 'Groq' : 'OpenAI'}
+                                </label>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+                        <div style={{ display: 'flex', gap: 8 }}>
+                          <button style={s.createBtn} type="submit" disabled={editSaving}>{editSaving ? 'Salvando...' : 'Salvar'}</button>
+                          <button style={{ ...s.createBtn, background: 'none', border: '1px solid var(--border)', color: 'var(--text)' }} type="button" onClick={() => setEditingId(null)}>Cancelar</button>
+                        </div>
+                      </form>
+                    </td>
+                  </tr>
+                )}
                 {expandedId === c.id && (
                   <tr key={c.id + '-users'}>
-                    <td colSpan={6} style={s.expandedTd}>
+                    <td colSpan={7} style={s.expandedTd}>
                       {!companyUsers[c.id] ? (
                         <span style={{ color: 'var(--text)', fontSize: 13 }}>Carregando usuários...</span>
                       ) : companyUsers[c.id].length === 0 ? (

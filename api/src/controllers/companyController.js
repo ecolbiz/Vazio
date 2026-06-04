@@ -6,6 +6,7 @@ exports.list = async (req, res) => {
   const companies = await prisma.company.findMany({
     include: {
       _count: { select: { users: true, audios: true, keywordSets: true } },
+      subscriptionPlan: { select: { id: true, name: true } },
     },
     orderBy: { createdAt: 'asc' },
   });
@@ -31,11 +32,20 @@ exports.create = async (req, res) => {
 
 exports.update = async (req, res) => {
   const { id } = req.params;
-  const { name, active } = req.body;
+  const { name, active, subscriptionPlanId, allowedProviders } = req.body;
   const data = {};
   if (name) data.name = name;
   if (typeof active === 'boolean') data.active = active;
-  const company = await prisma.company.update({ where: { id }, data });
+  if (subscriptionPlanId !== undefined) data.subscriptionPlanId = subscriptionPlanId || null;
+  if (Array.isArray(allowedProviders)) data.allowedProviders = allowedProviders;
+  const company = await prisma.company.update({
+    where: { id },
+    data,
+    include: {
+      _count: { select: { users: true, audios: true, keywordSets: true } },
+      subscriptionPlan: { select: { id: true, name: true } },
+    },
+  });
   res.json(company);
 };
 

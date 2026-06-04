@@ -7,6 +7,7 @@ import Login from './pages/Login';
 import Settings from './pages/Settings';
 import SuperAdminDashboard from './pages/SuperAdminDashboard';
 import SuperAdminSettings from './pages/SuperAdminSettings';
+import Billing from './pages/Billing';
 import Transcripts from './pages/Transcripts';
 import Users from './pages/Users';
 import { apiFetch } from './lib/api';
@@ -36,6 +37,7 @@ export default function App() {
                 <Route path="/dashboard"  element={<SuperAdminDashboard token={token} />} />
                 <Route path="/empresas"   element={<Companies token={token} />} />
                 <Route path="/sa-config"  element={<SuperAdminSettings token={token} />} />
+                <Route path="/cobranca"   element={<Billing token={token} />} />
                 <Route path="*"           element={<Navigate to="/dashboard" replace />} />
               </>
             ) : (

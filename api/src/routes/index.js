@@ -11,6 +11,8 @@ const transcriptionController = require('../controllers/transcriptionController'
 const userController = require('../controllers/userController');
 const companyController = require('../controllers/companyController');
 const statsController = require('../controllers/statsController');
+const billingController = require('../controllers/billingController');
+const platformProviderController = require('../controllers/platformProviderController');
 
 const upload = multer({ dest: 'uploads/' });
 const router = express.Router();
@@ -55,6 +57,18 @@ router.patch('/super-admin/companies/:id', auth, superAdminOnly, companyControll
 router.get('/super-admin/companies/:id/users', auth, superAdminOnly, companyController.getUsers);
 router.get('/super-admin/companies/:id/config', auth, superAdminOnly, companyController.getConfig);
 router.patch('/super-admin/companies/:id/config', auth, superAdminOnly, companyController.updateConfig);
+
+router.get('/super-admin/providers', auth, superAdminOnly, platformProviderController.list);
+router.patch('/super-admin/providers/:id', auth, superAdminOnly, platformProviderController.update);
+
+router.get('/super-admin/billing/plans', auth, superAdminOnly, billingController.listPlans);
+router.post('/super-admin/billing/plans', auth, superAdminOnly, billingController.createPlan);
+router.patch('/super-admin/billing/plans/:id', auth, superAdminOnly, billingController.updatePlan);
+router.delete('/super-admin/billing/plans/:id', auth, superAdminOnly, billingController.deletePlan);
+router.get('/super-admin/billing/usage', auth, superAdminOnly, billingController.getUsage);
+router.get('/super-admin/billing/periods', auth, superAdminOnly, billingController.listPeriods);
+router.post('/super-admin/billing/periods/generate', auth, superAdminOnly, billingController.generatePeriod);
+router.patch('/super-admin/billing/periods/:id', auth, superAdminOnly, billingController.updatePeriod);
 
 router.get('/settings', auth, settingsController.getSettings);
 router.patch('/settings/provider', auth, settingsController.updateProvider);

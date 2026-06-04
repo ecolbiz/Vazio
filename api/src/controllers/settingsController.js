@@ -12,13 +12,14 @@ exports.getSettings = async (req, res) => {
   if (req.user.role === 'ADMIN' && req.user.companyId) {
     const company = await prisma.company.findUnique({
       where: { id: req.user.companyId },
-      select: { providerMode: true, transcriptionProvider: true, groqKey: true, openaiKey: true },
+      select: { providerMode: true, transcriptionProvider: true, groqKey: true, openaiKey: true, allowedProviders: true },
     });
     if (company) {
       base.companyMode = company.providerMode || 'platform';
       base.companyProvider = company.transcriptionProvider || null;
       base.companyGroqKeySet = !!company.groqKey;
       base.companyOpenaiKeySet = !!company.openaiKey;
+      base.allowedProviders = Array.isArray(company.allowedProviders) ? company.allowedProviders : ['groq', 'openai'];
     }
   }
 

@@ -29,6 +29,16 @@ function fmtMB(bytes) {
   return mb < 1 ? `${(mb * 1024).toFixed(0)} KB` : `${mb.toFixed(1)} MB`;
 }
 
+function fmtDuration(seconds) {
+  if (!seconds) return '—';
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const s = Math.floor(seconds % 60);
+  if (h > 0) return `${h}h ${String(m).padStart(2, '0')}m ${String(s).padStart(2, '0')}s`;
+  if (m > 0) return `${m}m ${String(s).padStart(2, '0')}s`;
+  return `${s}s`;
+}
+
 function StatCard({ label, value, sub, accent }) {
   return (
     <div style={{ ...s.card, ...(accent ? { borderColor: accent, background: `${accent}0d` } : {}) }}>
@@ -87,6 +97,7 @@ export default function SuperAdminDashboard({ token }) {
         <StatCard label="Com webhook"      value={totals.withWebhook ?? '—'} accent="#f59e0b" />
         <StatCard label="Sem auditoria"    value={(totals.transcribed - totals.audited) || 0} accent="#ef4444" />
         <StatCard label="Volume de áudio"  value={fmtMB(totals.totalBytes)} />
+        <StatCard label="Duração total"    value={fmtDuration(totals.totalDurationSeconds)} />
       </div>
 
       {/* Evolution chart */}
@@ -122,7 +133,7 @@ export default function SuperAdminDashboard({ token }) {
           <table style={s.table}>
             <thead>
               <tr>
-                {['Empresa', 'Status', 'Gravações', 'Transcritas', 'Auditadas', 'Com webhook', 'Sem auditoria', 'Volume'].map((h) => (
+                {['Empresa', 'Status', 'Gravações', 'Transcritas', 'Auditadas', 'Com webhook', 'Sem auditoria', 'Duração', 'Volume'].map((h) => (
                   <th key={h} style={s.th}>{h}</th>
                 ))}
               </tr>
@@ -145,6 +156,7 @@ export default function SuperAdminDashboard({ token }) {
                   <td style={{ ...s.td, color: c.audited > 0 ? '#22c55e' : 'var(--text-h)' }}>{c.audited}</td>
                   <td style={{ ...s.td, color: c.withWebhook > 0 ? '#f59e0b' : 'var(--text-h)' }}>{c.withWebhook}</td>
                   <td style={{ ...s.td, color: c.unaudited > 0 ? '#ef4444' : 'var(--text-h)' }}>{c.unaudited}</td>
+                  <td style={s.td}>{fmtDuration(c.totalDurationSeconds)}</td>
                   <td style={s.td}>{fmtMB(c.totalBytes)}</td>
                 </tr>
               ))}
