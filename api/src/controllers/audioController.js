@@ -1,9 +1,11 @@
+const fs = require('fs');
 const prisma = require('../utils/prisma');
 const { transcribeAudio, parseStructuredText } = require('../services/transcriptionService');
 
 exports.uploadAudio = async (req, res) => {
+  const fileSize = fs.existsSync(req.file.path) ? fs.statSync(req.file.path).size : null;
   const audio = await prisma.audio.create({
-    data: { userId: req.user.id, filePath: req.file.path }
+    data: { userId: req.user.id, companyId: req.user.companyId, filePath: req.file.path, fileSize }
   });
 
   prisma.auditLog.create({
@@ -12,7 +14,7 @@ exports.uploadAudio = async (req, res) => {
 
   (async () => {
     try {
-      const transcriptRaw = await transcribeAudio(req.file.path);
+      const transcriptRaw = await transcribeAudio(req.file.path, req.user.companyId);
       const structured = parseStructuredText(transcriptRaw);
       await prisma.audio.update({ where: { id: audio.id }, data: { ...structured, transcriptRaw, status: 'TRANSCRIBED' } });
       await prisma.transcription.upsert({
@@ -71,6 +73,10 @@ exports.unhideMine = async (req, res) => {
 exports.searchAll = async (req, res) => {
   const { q = '', audited } = req.query;
   const where = {};
+
+  if (req.user.role !== 'SUPER_ADMIN') {
+    where.companyId = req.user.companyId;
+  }
 
   if (q) {
     where.OR = [

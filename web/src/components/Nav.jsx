@@ -13,19 +13,35 @@ export default function Nav({ onLogout, user }) {
     <nav style={styles.nav}>
       <span style={styles.brand}>Audio Log</span>
       <div style={styles.links}>
-        <NavLink to="/recordings" style={({ isActive }) => ({ ...styles.link, ...(isActive ? styles.active : {}) })}>
-          Gravações
-        </NavLink>
-        <NavLink to="/transcripts" style={({ isActive }) => ({ ...styles.link, ...(isActive ? styles.active : {}) })}>
-          Transcrições
-        </NavLink>
-        <NavLink to="/settings" style={({ isActive }) => ({ ...styles.link, ...(isActive ? styles.active : {}) })}>
-          Configurações
-        </NavLink>
-        {user?.role === 'ADMIN' && (
-          <NavLink to="/users" style={({ isActive }) => ({ ...styles.link, ...(isActive ? styles.active : {}) })}>
-            Usuários
-          </NavLink>
+        {user?.role === 'SUPER_ADMIN' ? (
+          <>
+            <NavLink to="/dashboard" style={({ isActive }) => ({ ...styles.link, ...(isActive ? styles.active : {}) })}>
+              Dashboard
+            </NavLink>
+            <NavLink to="/empresas" style={({ isActive }) => ({ ...styles.link, ...(isActive ? styles.active : {}) })}>
+              Empresas
+            </NavLink>
+            <NavLink to="/sa-config" style={({ isActive }) => ({ ...styles.link, ...(isActive ? styles.active : {}) })}>
+              Configurações
+            </NavLink>
+          </>
+        ) : (
+          <>
+            <NavLink to="/recordings" style={({ isActive }) => ({ ...styles.link, ...(isActive ? styles.active : {}) })}>
+              Gravações
+            </NavLink>
+            <NavLink to="/transcripts" style={({ isActive }) => ({ ...styles.link, ...(isActive ? styles.active : {}) })}>
+              Transcrições
+            </NavLink>
+            <NavLink to="/settings" style={({ isActive }) => ({ ...styles.link, ...(isActive ? styles.active : {}) })}>
+              Configurações
+            </NavLink>
+            {user?.role === 'ADMIN' && (
+              <NavLink to="/users" style={({ isActive }) => ({ ...styles.link, ...(isActive ? styles.active : {}) })}>
+                Usuários
+              </NavLink>
+            )}
+          </>
         )}
       </div>
       <button style={styles.logout} onClick={handleLogout}>Sair</button>

@@ -396,6 +396,12 @@ export default function Settings({ token, user }) {
   const [creditsLoading, setCreditsLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [companySaving, setCompanySaving] = useState('');
+  const [companySaved, setCompanySaved] = useState('');
+  const [showGroqInput, setShowGroqInput] = useState(false);
+  const [showOpenaiInput, setShowOpenaiInput] = useState(false);
+  const [groqInput, setGroqInput] = useState('');
+  const [openaiInput, setOpenaiInput] = useState('');
 
   useEffect(() => {
     apiFetch('/settings', { token }).then((r) => r?.json()).then((d) => d && setSettings(d));
@@ -417,6 +423,47 @@ export default function Settings({ token, user }) {
     setSaving(false);
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
+  }
+
+  async function patchCompany(patch) {
+    const res = await apiFetch('/settings/company', {
+      token, method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(patch),
+    });
+    if (res && res.ok) {
+      const data = await res.json();
+      setSettings((s) => ({ ...s, ...data }));
+      setCompanySaved('Salvo.');
+      setTimeout(() => setCompanySaved(''), 2000);
+    }
+  }
+
+  async function handleCompanyMode(mode) {
+    setCompanySaving('mode');
+    await patchCompany({ providerMode: mode });
+    setCompanySaving('');
+  }
+
+  async function handleCompanyProvider(provider) {
+    setCompanySaving('provider');
+    await patchCompany({ transcriptionProvider: provider });
+    setCompanySaving('');
+  }
+
+  async function handleSaveKey(field, value, resetFn, hideFn) {
+    if (!value.trim()) return;
+    setCompanySaving(field);
+    await patchCompany({ [field]: value.trim() });
+    setCompanySaving('');
+    resetFn('');
+    hideFn(false);
+  }
+
+  async function handleClearKey(field) {
+    setCompanySaving(field);
+    await patchCompany({ [field]: null });
+    setCompanySaving('');
   }
 
   async function fetchCredits() {
@@ -466,6 +513,123 @@ export default function Settings({ token, user }) {
             />
           </div>
         </div>
+
+        {user?.role === 'ADMIN' && settings?.companyMode !== undefined && (
+          <div style={styles.block}>
+            <div style={styles.blockHeader}>
+              <span style={styles.blockTitle}>Provedor da empresa</span>
+              {companySaved && <span style={{ ...styles.hint, color: '#22c55e' }}>✓ {companySaved}</span>}
+            </div>
+            <p style={styles.hint}>
+              Escolha se esta empresa usa o provedor da plataforma ou um provedor próprio com suas chaves de API.
+            </p>
+            <div style={styles.modeRow}>
+              {[['platform', 'Plataforma'], ['own', 'Provedor próprio']].map(([val, label]) => (
+                <button
+                  key={val}
+                  style={{ ...styles.modeBtn, ...(settings.companyMode === val ? styles.modeBtnActive : {}) }}
+                  onClick={() => handleCompanyMode(val)}
+                  disabled={companySaving === 'mode' || settings.companyMode === val}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {settings.companyMode === 'own' && (
+              <div style={styles.ownConfig}>
+                <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-h)' }}>Provedor</span>
+                <div style={styles.modeRow}>
+                  {[['groq', 'Groq — Whisper large-v3'], ['openai', 'OpenAI — Whisper-1']].map(([val, label]) => (
+                    <button
+                      key={val}
+                      style={{ ...styles.modeBtn, ...(settings.companyProvider === val ? styles.modeBtnActive : {}) }}
+                      onClick={() => handleCompanyProvider(val)}
+                      disabled={companySaving === 'provider' || settings.companyProvider === val}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
+                <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-h)', marginTop: 4 }}>Chaves de API</span>
+                <div style={styles.keyList}>
+                  <div style={styles.keyRow}>
+                    <code style={styles.code}>GROQ_API_KEY</code>
+                    <span style={{ color: settings.companyGroqKeySet ? '#22c55e' : '#f59e0b', fontSize: 13 }}>
+                      {settings.companyGroqKeySet ? '✓ Configurada' : '⚠ Não configurada'}
+                    </span>
+                    {!showGroqInput ? (
+                      <div style={styles.keyActionGroup}>
+                        <button style={styles.setKeyBtn} onClick={() => setShowGroqInput(true)}>
+                          {settings.companyGroqKeySet ? 'Alterar' : 'Definir'}
+                        </button>
+                        {settings.companyGroqKeySet && (
+                          <button style={styles.clearKeyBtn} onClick={() => handleClearKey('groqKey')} disabled={!!companySaving}>
+                            Remover
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <div style={styles.keyInputGroup}>
+                        <input
+                          style={styles.keyInput}
+                          type="password"
+                          value={groqInput}
+                          onChange={(e) => setGroqInput(e.target.value)}
+                          placeholder="gsk_..."
+                          autoFocus
+                        />
+                        <button style={styles.saveKeyBtn} onClick={() => handleSaveKey('groqKey', groqInput, setGroqInput, setShowGroqInput)} disabled={!!companySaving}>
+                          Salvar
+                        </button>
+                        <button style={styles.cancelKeyBtn} onClick={() => { setShowGroqInput(false); setGroqInput(''); }}>
+                          Cancelar
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  <div style={styles.keyRow}>
+                    <code style={styles.code}>OPENAI_API_KEY</code>
+                    <span style={{ color: settings.companyOpenaiKeySet ? '#22c55e' : '#f59e0b', fontSize: 13 }}>
+                      {settings.companyOpenaiKeySet ? '✓ Configurada' : '⚠ Não configurada'}
+                    </span>
+                    {!showOpenaiInput ? (
+                      <div style={styles.keyActionGroup}>
+                        <button style={styles.setKeyBtn} onClick={() => setShowOpenaiInput(true)}>
+                          {settings.companyOpenaiKeySet ? 'Alterar' : 'Definir'}
+                        </button>
+                        {settings.companyOpenaiKeySet && (
+                          <button style={styles.clearKeyBtn} onClick={() => handleClearKey('openaiKey')} disabled={!!companySaving}>
+                            Remover
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <div style={styles.keyInputGroup}>
+                        <input
+                          style={styles.keyInput}
+                          type="password"
+                          value={openaiInput}
+                          onChange={(e) => setOpenaiInput(e.target.value)}
+                          placeholder="sk-..."
+                          autoFocus
+                        />
+                        <button style={styles.saveKeyBtn} onClick={() => handleSaveKey('openaiKey', openaiInput, setOpenaiInput, setShowOpenaiInput)} disabled={!!companySaving}>
+                          Salvar
+                        </button>
+                        <button style={styles.cancelKeyBtn} onClick={() => { setShowOpenaiInput(false); setOpenaiInput(''); }}>
+                          Cancelar
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         <div style={styles.block}>
           <div style={styles.blockHeader}>
@@ -674,10 +838,11 @@ const styles = {
   keyRow: {
     display: 'flex',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: 12,
     padding: '10px 14px',
     borderRadius: 8,
     border: '1px solid var(--border)',
+    flexWrap: 'wrap',
   },
   hint: {
     margin: 0,
@@ -815,5 +980,92 @@ const styles = {
     padding: 64,
     color: 'var(--text)',
     fontSize: 15,
+  },
+  modeRow: {
+    display: 'flex',
+    gap: 8,
+    flexWrap: 'wrap',
+  },
+  modeBtn: {
+    padding: '7px 18px',
+    borderRadius: 8,
+    border: '1px solid var(--border)',
+    background: 'none',
+    color: 'var(--text)',
+    fontSize: 13,
+    cursor: 'pointer',
+  },
+  modeBtnActive: {
+    background: 'var(--accent)',
+    color: '#fff',
+    border: 'none',
+    fontWeight: 600,
+  },
+  ownConfig: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 10,
+    padding: '14px 16px',
+    borderRadius: 10,
+    border: '1px solid var(--border)',
+    background: 'var(--code-bg)',
+  },
+  keyActionGroup: {
+    display: 'flex',
+    gap: 6,
+    marginLeft: 'auto',
+  },
+  keyInputGroup: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 6,
+    flex: 1,
+  },
+  keyInput: {
+    flex: 1,
+    padding: '5px 10px',
+    borderRadius: 6,
+    border: '1px solid var(--border)',
+    background: 'var(--bg)',
+    color: 'var(--text-h)',
+    fontSize: 13,
+    fontFamily: 'var(--mono)',
+  },
+  setKeyBtn: {
+    padding: '4px 12px',
+    borderRadius: 6,
+    border: '1px solid var(--border)',
+    background: 'none',
+    color: 'var(--text)',
+    fontSize: 12,
+    cursor: 'pointer',
+  },
+  clearKeyBtn: {
+    padding: '4px 12px',
+    borderRadius: 6,
+    border: '1px solid rgba(239,68,68,0.3)',
+    background: 'none',
+    color: '#ef4444',
+    fontSize: 12,
+    cursor: 'pointer',
+  },
+  saveKeyBtn: {
+    padding: '4px 12px',
+    borderRadius: 6,
+    border: 'none',
+    background: 'var(--accent)',
+    color: '#fff',
+    fontSize: 12,
+    cursor: 'pointer',
+    fontWeight: 600,
+  },
+  cancelKeyBtn: {
+    padding: '4px 12px',
+    borderRadius: 6,
+    border: '1px solid var(--border)',
+    background: 'none',
+    color: 'var(--text)',
+    fontSize: 12,
+    cursor: 'pointer',
   },
 };

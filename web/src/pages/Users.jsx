@@ -27,6 +27,10 @@ export default function Users({ token, currentUserId }) {
   const [editCpcIds, setEditCpcIds] = useState([]);
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
+  const [togglingId, setTogglingId] = useState(null);
+  const [reactivatingId, setReactivatingId] = useState(null);
+  const [reactivateEmail, setReactivateEmail] = useState('');
+  const [reactivateError, setReactivateError] = useState('');
   const [form, setForm] = useState({ name: '', email: '', password: '', role: 'USER' });
   const [formError, setFormError] = useState('');
   const [creating, setCreating] = useState(false);
@@ -84,6 +88,42 @@ export default function Users({ token, currentUserId }) {
     setSaving(false);
   }
 
+  async function handleDeactivate(u) {
+    if (!window.confirm(`Desativar "${u.name}"? O e-mail será liberado e o usuário não poderá mais fazer login.`)) return;
+    setTogglingId(u.id);
+    const res = await apiFetch(`/admin/users/${u.id}`, {
+      token, method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ active: false }),
+    });
+    if (res && res.ok) {
+      const updated = await res.json();
+      setUsers((prev) => prev.map((x) => x.id === u.id ? { ...x, ...updated } : x));
+    }
+    setTogglingId(null);
+  }
+
+  async function handleReactivate(u) {
+    setReactivateError('');
+    if (!reactivateEmail) { setReactivateError('Informe o novo e-mail.'); return; }
+    setTogglingId(u.id);
+    const res = await apiFetch(`/admin/users/${u.id}`, {
+      token, method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ active: true, email: reactivateEmail }),
+    });
+    if (res) {
+      const data = await res.json();
+      if (!res.ok) { setReactivateError(data.error || 'Erro ao reativar.'); }
+      else {
+        setUsers((prev) => prev.map((x) => x.id === u.id ? { ...x, ...data } : x));
+        setReactivatingId(null);
+        setReactivateEmail('');
+      }
+    }
+    setTogglingId(null);
+  }
+
   async function handleDelete(u) {
     if (!window.confirm(`Remover o usuário "${u.name}"?`)) return;
     setDeletingId(u.id);
@@ -118,7 +158,7 @@ export default function Users({ token, currentUserId }) {
         <table style={s.table}>
           <thead>
             <tr>
-              {['Nome', 'E-mail', 'Perfil', 'CPCs associados', 'Criado em', ''].map((h) => (
+              {['Nome', 'E-mail', 'Perfil', 'Status', 'CPCs associados', 'Criado em', ''].map((h) => (
                 <th key={h} style={s.th}>{h}</th>
               ))}
             </tr>
@@ -129,7 +169,7 @@ export default function Users({ token, currentUserId }) {
             ) : users.map((u) => (
               <tr key={u.id} style={s.tr}>
                 {editingId === u.id ? (
-                  <td colSpan={6} style={s.td}>
+                  <td colSpan={7} style={s.td}>
                     <div style={s.editBlock}>
                       <div style={s.editRow}>
                         <input style={s.input} placeholder="Nome" value={editData.name} onChange={(e) => setEditData((d) => ({ ...d, name: e.target.value }))} />
@@ -164,12 +204,19 @@ export default function Users({ token, currentUserId }) {
                   </td>
                 ) : (
                   <>
-                    <td style={s.td}>
+                    <td style={{ ...s.td, opacity: u.active === false ? 0.5 : 1 }}>
                       <span style={s.userName}>{u.name}</span>
                       {u.id === currentUserId && <span style={s.youBadge}>você</span>}
                     </td>
-                    <td style={s.td}><span style={s.email}>{u.email}</span></td>
+                    <td style={{ ...s.td, opacity: u.active === false ? 0.5 : 1 }}>
+                      <span style={s.email}>{u.email}</span>
+                    </td>
                     <td style={s.td}><RoleBadge role={u.role} /></td>
+                    <td style={s.td}>
+                      {u.active === false
+                        ? <span style={{ ...s.statusBadge, color: '#ef4444', borderColor: '#ef4444' }}>Inativo</span>
+                        : <span style={{ ...s.statusBadge, color: '#22c55e', borderColor: '#22c55e' }}>Ativo</span>}
+                    </td>
                     <td style={s.td}>
                       <div style={s.cpcList}>
                         {(u.keywordSets || []).length === 0
@@ -182,8 +229,38 @@ export default function Users({ token, currentUserId }) {
                     </td>
                     <td style={s.td}><span style={s.date}>{fmt(u.createdAt)}</span></td>
                     <td style={{ ...s.td, whiteSpace: 'nowrap' }}>
-                      <button style={s.editBtn} onClick={() => startEdit(u)}>Editar</button>
+                      {u.active !== false && (
+                        <button style={s.editBtn} onClick={() => startEdit(u)}>Editar</button>
+                      )}
                       {u.id !== currentUserId && (
+                        u.active === false ? (
+                          reactivatingId === u.id ? (
+                            <span style={s.reactivateInline}>
+                              <input
+                                style={s.reactivateInput}
+                                placeholder="Novo e-mail"
+                                type="email"
+                                value={reactivateEmail}
+                                onChange={(e) => { setReactivateEmail(e.target.value); setReactivateError(''); }}
+                              />
+                              {reactivateError && <span style={s.reactivateError}>{reactivateError}</span>}
+                              <button style={s.saveBtn} onClick={() => handleReactivate(u)} disabled={togglingId === u.id}>
+                                {togglingId === u.id ? '...' : 'Confirmar'}
+                              </button>
+                              <button style={s.cancelBtn} onClick={() => { setReactivatingId(null); setReactivateEmail(''); setReactivateError(''); }}>Cancelar</button>
+                            </span>
+                          ) : (
+                            <button style={s.activateBtn} onClick={() => { setReactivatingId(u.id); setReactivateEmail(''); setReactivateError(''); }}>
+                              Reativar
+                            </button>
+                          )
+                        ) : (
+                          <button style={s.deactivateBtn} onClick={() => handleDeactivate(u)} disabled={togglingId === u.id}>
+                            {togglingId === u.id ? '...' : 'Desativar'}
+                          </button>
+                        )
+                      )}
+                      {u.id !== currentUserId && u.active !== false && (
                         <button style={s.deleteBtn} onClick={() => handleDelete(u)} disabled={deletingId === u.id}>
                           {deletingId === u.id ? '...' : '✕'}
                         </button>
@@ -245,6 +322,12 @@ const s = {
   saveBtn: { padding: '6px 16px', borderRadius: 6, border: 'none', background: 'var(--accent)', color: '#fff', fontSize: 13, cursor: 'pointer' },
   cancelBtn: { padding: '6px 14px', borderRadius: 6, border: '1px solid var(--border)', background: 'none', color: 'var(--text)', fontSize: 13, cursor: 'pointer' },
   deleteBtn: { padding: '4px 8px', borderRadius: 6, border: '1px solid rgba(239,68,68,0.3)', background: 'none', color: '#ef4444', fontSize: 12, cursor: 'pointer' },
+  deactivateBtn: { padding: '4px 10px', borderRadius: 6, border: '1px solid rgba(239,68,68,0.35)', background: 'none', color: '#ef4444', fontSize: 12, cursor: 'pointer', marginRight: 4 },
+  activateBtn: { padding: '4px 10px', borderRadius: 6, border: '1px solid rgba(34,197,94,0.4)', background: 'none', color: '#22c55e', fontSize: 12, fontWeight: 600, cursor: 'pointer', marginRight: 4 },
+  statusBadge: { fontSize: 11, fontWeight: 600, padding: '2px 8px', borderRadius: 20, border: '1px solid' },
+  reactivateInline: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
+  reactivateInput: { padding: '4px 8px', borderRadius: 6, border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text-h)', fontSize: 12, minWidth: 160 },
+  reactivateError: { fontSize: 11, color: '#ef4444' },
   form: { display: 'flex', flexDirection: 'column', gap: 10, padding: '16px 18px', border: '1px dashed var(--border)', borderRadius: 12 },
   formTitle: { fontWeight: 600, fontSize: 14, color: 'var(--text-h)' },
   formRow: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' },

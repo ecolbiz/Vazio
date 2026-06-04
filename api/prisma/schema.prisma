@@ -7,12 +7,29 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+model Company {
+  id                    String       @id @default(uuid())
+  name                  String
+  active                Boolean      @default(true)
+  providerMode          String       @default("platform") // "platform" | "own"
+  transcriptionProvider String?      // "groq" | "openai" — used when providerMode = "own"
+  groqKey               String?      // AES-256-GCM encrypted
+  openaiKey             String?      // AES-256-GCM encrypted
+  createdAt             DateTime     @default(now())
+  users                 User[]
+  keywordSets           KeywordSet[]
+  audios                Audio[]
+}
+
 model User {
   id                    String             @id @default(uuid())
   email                 String             @unique
   passwordHash          String
   name                  String
   role                  Role               @default(USER)
+  active                Boolean            @default(true)
+  companyId             String?
+  company               Company?           @relation(fields: [companyId], references: [id])
   audios                Audio[]
   auditedTranscriptions Transcription[]    @relation("TranscriptionAuditor")
   keywordSets           UserKeywordSet[]
@@ -23,7 +40,9 @@ model User {
 model Audio {
   id              String   @id @default(uuid())
   userId          String
+  companyId       String
   filePath        String
+  fileSize        Int?
   transcriptRaw   String?
   extractedDate   String?
   extractedClient String?
@@ -35,12 +54,15 @@ model Audio {
   updatedAt       DateTime @updatedAt
 
   user          User           @relation(fields: [userId], references: [id])
+  company       Company        @relation(fields: [companyId], references: [id])
   auditLogs     AuditLog[]
   transcription Transcription?
 }
 
 model KeywordSet {
   id             String           @id @default(uuid())
+  companyId      String
+  company        Company          @relation(fields: [companyId], references: [id])
   name           String
   keywords       Json             // [{ name: string, type: 'String'|'Integer'|'Decimal'|'Date'|'Time'|'Datetime'|'Dropdown', decimals?: number, mask?: string, options?: any[] }]
   webhook        Json?            // { url, method, authType, authToken, authUser, authPass, authHeader, authKey, extraHeaders, bodyTemplate }
@@ -88,6 +110,7 @@ model AuditLog {
 enum Role {
   USER
   ADMIN
+  SUPER_ADMIN
 }
 
 enum AudioStatus {

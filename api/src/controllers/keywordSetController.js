@@ -26,7 +26,8 @@ function normalizeKeywords(keywords) {
 }
 
 exports.list = async (req, res) => {
-  const sets = await prisma.keywordSet.findMany({ orderBy: { createdAt: 'asc' } });
+  const where = req.user.role !== 'SUPER_ADMIN' ? { companyId: req.user.companyId } : {};
+  const sets = await prisma.keywordSet.findMany({ where, orderBy: { createdAt: 'asc' } });
   res.json(sets);
 };
 
@@ -44,7 +45,7 @@ exports.create = async (req, res) => {
     return res.status(400).json({ error: 'Nome e ao menos uma palavra-chave com tipo são obrigatórios.' });
   }
   const set = await prisma.keywordSet.create({
-    data: { name, keywords: normalizeKeywords(keywords), webhook: webhook || null },
+    data: { name, companyId: req.user.companyId, keywords: normalizeKeywords(keywords), webhook: webhook || null },
   });
   res.status(201).json(set);
 };

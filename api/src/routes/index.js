@@ -2,12 +2,15 @@ const express = require('express');
 const multer = require('multer');
 const auth = require('../middlewares/auth');
 const adminOnly = require('../middlewares/adminOnly');
+const superAdminOnly = require('../middlewares/superAdminOnly');
 const authController = require('../controllers/authController');
 const audioController = require('../controllers/audioController');
 const settingsController = require('../controllers/settingsController');
 const keywordSetController = require('../controllers/keywordSetController');
 const transcriptionController = require('../controllers/transcriptionController');
 const userController = require('../controllers/userController');
+const companyController = require('../controllers/companyController');
+const statsController = require('../controllers/statsController');
 
 const upload = multer({ dest: 'uploads/' });
 const router = express.Router();
@@ -45,8 +48,17 @@ router.post('/admin/users', auth, adminOnly, userController.create);
 router.patch('/admin/users/:id', auth, adminOnly, userController.update);
 router.delete('/admin/users/:id', auth, adminOnly, userController.remove);
 
+router.get('/super-admin/stats', auth, superAdminOnly, statsController.getStats);
+router.get('/super-admin/companies', auth, superAdminOnly, companyController.list);
+router.post('/super-admin/companies', auth, superAdminOnly, companyController.create);
+router.patch('/super-admin/companies/:id', auth, superAdminOnly, companyController.update);
+router.get('/super-admin/companies/:id/users', auth, superAdminOnly, companyController.getUsers);
+router.get('/super-admin/companies/:id/config', auth, superAdminOnly, companyController.getConfig);
+router.patch('/super-admin/companies/:id/config', auth, superAdminOnly, companyController.updateConfig);
+
 router.get('/settings', auth, settingsController.getSettings);
 router.patch('/settings/provider', auth, settingsController.updateProvider);
+router.patch('/settings/company', auth, settingsController.updateCompanyConfig);
 router.get('/settings/openai-credits', auth, settingsController.getOpenAICredits);
 
 module.exports = router;

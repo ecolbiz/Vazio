@@ -2,8 +2,11 @@ import { useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import Nav from './components/Nav';
 import AudioList from './pages/AudioList';
+import Companies from './pages/Companies';
 import Login from './pages/Login';
 import Settings from './pages/Settings';
+import SuperAdminDashboard from './pages/SuperAdminDashboard';
+import SuperAdminSettings from './pages/SuperAdminSettings';
 import Transcripts from './pages/Transcripts';
 import Users from './pages/Users';
 import { apiFetch } from './lib/api';
@@ -28,13 +31,24 @@ export default function App() {
         <>
           <Nav onLogout={handleLogout} user={user} />
           <Routes>
-            <Route path="/recordings" element={<AudioList token={token} user={user} />} />
-            <Route path="/transcripts" element={<Transcripts token={token} />} />
-            <Route path="/settings" element={<Settings token={token} user={user} />} />
-            {user?.role === 'ADMIN' && (
-              <Route path="/users" element={<Users token={token} currentUserId={user?.id} />} />
+            {user?.role === 'SUPER_ADMIN' ? (
+              <>
+                <Route path="/dashboard"  element={<SuperAdminDashboard token={token} />} />
+                <Route path="/empresas"   element={<Companies token={token} />} />
+                <Route path="/sa-config"  element={<SuperAdminSettings token={token} />} />
+                <Route path="*"           element={<Navigate to="/dashboard" replace />} />
+              </>
+            ) : (
+              <>
+                <Route path="/recordings"  element={<AudioList token={token} user={user} />} />
+                <Route path="/transcripts" element={<Transcripts token={token} />} />
+                <Route path="/settings"    element={<Settings token={token} user={user} />} />
+                {user?.role === 'ADMIN' && (
+                  <Route path="/users" element={<Users token={token} currentUserId={user?.id} />} />
+                )}
+                <Route path="*" element={<Navigate to="/recordings" replace />} />
+              </>
             )}
-            <Route path="*" element={<Navigate to="/recordings" replace />} />
           </Routes>
         </>
       ) : (
