@@ -1,12 +1,14 @@
 const config = require('../config');
 const prisma = require('../utils/prisma');
 const { encrypt } = require('../utils/crypto');
+const { getPlatformKeys } = require('../utils/companyConfig');
 
 exports.getSettings = async (req, res) => {
+  const platformKeys = await getPlatformKeys();
   const base = {
     provider: config.transcriptionProvider,
-    openaiKeySet: !!config.openaiKey,
-    groqKeySet: !!config.groqKey,
+    openaiKeySet: !!platformKeys.openaiKey,
+    groqKeySet: !!platformKeys.groqKey,
   };
 
   if (req.user.role === 'ADMIN' && req.user.companyId) {

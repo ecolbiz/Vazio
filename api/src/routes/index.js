@@ -59,7 +59,9 @@ router.get('/super-admin/companies/:id/config', auth, superAdminOnly, companyCon
 router.patch('/super-admin/companies/:id/config', auth, superAdminOnly, companyController.updateConfig);
 
 router.get('/super-admin/providers', auth, superAdminOnly, platformProviderController.list);
+router.post('/super-admin/providers', auth, superAdminOnly, platformProviderController.create);
 router.patch('/super-admin/providers/:id', auth, superAdminOnly, platformProviderController.update);
+router.delete('/super-admin/providers/:id', auth, superAdminOnly, platformProviderController.remove);
 
 router.get('/super-admin/billing/plans', auth, superAdminOnly, billingController.listPlans);
 router.post('/super-admin/billing/plans', auth, superAdminOnly, billingController.createPlan);
