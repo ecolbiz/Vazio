@@ -1,10 +1,12 @@
 # AudioLog
 
-Plataforma para gravação de áudio em campo, transcrição automática via IA e revisão estruturada de dados em dashboard web.
+Plataforma SaaS multiempresa para gravação de áudio em campo, transcrição automática via IA e revisão estruturada de dados em painel web.
 
 ## Objetivo
 
-Permitir que equipes gravem chamadas, visitas ou atendimentos no celular, transcrevam automaticamente o conteúdo e extraiam campos estruturados (data, cliente, atividade, valores etc.) para revisão e auditoria — com envio automático para sistemas externos via webhook.
+Permitir que empresas gravem chamadas, visitas ou atendimentos no celular, transcrevam automaticamente o conteúdo e extraiam campos estruturados (data, cliente, atividade, valores etc.) para revisão e auditoria — com envio automático para sistemas externos via webhook.
+
+O sistema é comercializado no modelo SaaS: cada empresa tem seus próprios usuários, CPCs e gravações totalmente isolados. O super-administrador da plataforma gerencia todas as empresas e pode configurar o provedor de IA por empresa.
 
 ---
 
@@ -29,52 +31,73 @@ Audio-log/
 - Toggle para exibir gravações ocultas
 - Guia de CPCs associados ao usuário (palavras-chave a mencionar durante a gravação)
 
-### Web (React + Vite)
-- **Gravações**: lista pessoal com player, status, filtro de ocultas, abertura do modal de transcrição
-- **Modal de transcrição**: edição de campos estruturados, seleção de CPC, normalização por IA, auditoria e envio via webhook
-- **Log de transcrições** (admin): visão consolidada de todos os registros com filtros de auditoria
-- **Configurações** (admin): gerenciamento de CPCs (conjuntos de palavras-chave) com tipos de campo, webhook por CPC
-- **Usuários** (admin): cadastro, edição, troca de senha, definição de perfil e associação de CPCs
+### Web — Usuário / Admin
+- **Gravações**: lista pessoal com player, status, filtro de ocultas, botão Desocultar
+- **Modal de transcrição**: edição de campos estruturados, seleção de CPC, normalização por IA, auditoria, envio via webhook com resultado exibido em tela
+- **Transcrições** (admin): visão consolidada de todos os registros com filtros de auditoria
+- **Configurações** (admin): CPCs com tipos de campo e webhook, e configuração do provedor de IA da empresa
+- **Usuários** (admin): cadastro, edição, desativação/reativação, associação de CPCs
+
+### Web — Super-Admin
+- **Dashboard**: estatísticas por empresa e por período (dia/semana/mês/trimestre/semestre/ano) com gráfico de evolução de uso
+- **Empresas**: criação de empresas com primeiro admin, ativação/desativação, lista de usuários por empresa
+- **Configurações**: provedor global da plataforma, status das chaves de API, configuração de provedor por empresa (Plataforma ou Próprio com chaves individuais)
 
 ### API (Node.js + Express)
-- Autenticação JWT (7 dias)
+- Autenticação JWT (7 dias), payload inclui `companyId` e `role`
 - Upload e transcrição assíncrona de áudios
-- Extração de campos estruturados por palavras-chave
+- Extração de campos estruturados por palavras-chave do CPC
 - Normalização de campos via LLM (Groq ou OpenAI)
 - Despacho de dados para webhooks externos com template configurável
-- Controle de acesso: perfis `USER` e `ADMIN`
+- Controle de acesso: `USER`, `ADMIN`, `SUPER_ADMIN`
+- Isolamento total por empresa: todas as queries filtram `companyId`
 - Auditoria completa (audit/unaudit) com registro de usuário e timestamp
+
+---
+
+## Modelo multiempresa e roles
+
+| Role | Acesso |
+|---|---|
+| `USER` | Suas próprias gravações e transcrições |
+| `ADMIN` | Toda a empresa: gravações, transcrições, CPCs, usuários, configurações |
+| `SUPER_ADMIN` | Todas as empresas: dashboard, gestão, configuração da plataforma |
+
+- SUPER_ADMIN não pertence a nenhuma empresa e tem telas próprias
+- Ao **desativar** um usuário, o `@` do e-mail é substituído por `#` (libera o endereço para reuso)
+- Para **reativar**, é obrigatório informar um novo e-mail que não esteja em uso
 
 ---
 
 ## Provedores de IA
 
-O sistema suporta dois provedores, configuráveis via variável de ambiente:
+Cada empresa pode usar o provedor da plataforma ou configurar o próprio:
 
 | Função | Groq | OpenAI |
 |---|---|---|
 | Transcrição de áudio | `whisper-large-v3-turbo` | `whisper-1` |
 | Normalização de campos | `llama-3.3-70b-versatile` | `gpt-4o-mini` |
 
-O provedor padrão é **Groq** (mais rápido e gratuito para volumes moderados).  
-Para usar OpenAI, defina `TRANSCRIPTION_PROVIDER=openai` no `.env`.
+**Modo Plataforma** — usa as chaves do `.env` da API (padrão).  
+**Modo Próprio** — a empresa define suas próprias chaves, armazenadas criptografadas no banco (AES-256-GCM).
 
-https://platform.openai.com/api-keys
-https://console.groq.com/keys user eduardo.silva2532@gmail.com
+O provedor padrão da plataforma é **Groq** (mais rápido e gratuito para volumes moderados).
+
 ---
 
 ## Modelo de dados
 
 | Modelo | Descrição |
 |---|---|
-| `User` | Usuários autenticados com perfil `USER` ou `ADMIN` |
-| `Audio` | Arquivo de áudio, status de transcrição, flag `hidden` |
+| `Company` | Empresa assinante com modo de provedor e chaves criptografadas |
+| `User` | Usuários com perfil `USER`, `ADMIN` ou `SUPER_ADMIN`, vinculados a uma empresa |
+| `Audio` | Arquivo de áudio, tamanho, status de transcrição, flag `hidden`, `companyId` |
 | `Transcription` | Texto completo, campos extraídos (JSON), CPC vinculado, dados de auditoria |
-| `KeywordSet` (CPC) | Conjunto de palavras-chave tipadas com webhook configurável |
+| `KeywordSet` (CPC) | Conjunto de palavras-chave tipadas com webhook configurável, por empresa |
 | `UserKeywordSet` | Associação N:N entre usuários e CPCs |
 | `AuditLog` | Log de criação, edição e exclusão com `oldValue`/`newValue` |
 
-### Tipos de campo suportados nos CPCs
+### Tipos de campo nos CPCs
 `String` · `Integer` · `Decimal` · `Date` · `Time` · `Datetime` · `Dropdown`
 
 ---
@@ -83,13 +106,14 @@ https://console.groq.com/keys user eduardo.silva2532@gmail.com
 
 ```
 1. Usuário faz login no app mobile
-2. Grava o áudio (chamada, visita, atendimento)
-3. O áudio é enviado para POST /api/audios
-4. A API transcreve com Whisper (Groq ou OpenAI)
-5. Os campos são extraídos por palavras-chave do CPC associado
-6. No painel web, o revisor abre a transcrição, corrige campos e normaliza via IA
-7. Marca como "Audit Feito" — gravação fica bloqueada para edição
-8. Opcionalmente envia os dados para um sistema externo via webhook configurado no CPC
+2. Consulta os CPCs atribuídos como guia para o que mencionar
+3. Grava o áudio (chamada, visita, atendimento)
+4. O áudio é enviado para POST /api/audios
+5. A API transcreve com Whisper (provedor efetivo da empresa)
+6. Os campos são extraídos por palavras-chave do CPC associado
+7. No painel web, o revisor abre a transcrição, corrige campos e normaliza via IA
+8. Marca como "Audit Feito" — gravação fica bloqueada para edição
+9. Opcionalmente envia os dados para um sistema externo via webhook configurado no CPC
 ```
 
 ---
@@ -130,10 +154,14 @@ PORT=3000
 DATABASE_URL="postgresql://postgres:postgres@localhost:5432/audiolog_dev"
 JWT_SECRET="troque-este-segredo"
 
-# Provedor de IA: "groq" (padrão) ou "openai"
+# Provedor global: "groq" (padrão) ou "openai"
 TRANSCRIPTION_PROVIDER=groq
 GROQ_API_KEY="gsk_..."
 OPENAI_API_KEY="sk-..."     # necessário apenas se usar openai
+
+# Chave de criptografia para as chaves de API das empresas no banco
+# Gere com: node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+ENCRYPTION_KEY="64-chars-hex"
 ```
 
 ### Web
@@ -156,7 +184,7 @@ Escaneie o QR code com o app **Expo Go** (iOS/Android) ou rode em emulador.
 
 ---
 
-## Endpoints principais
+## Endpoints — Usuário e Admin
 
 ### Auth
 | Método | Rota | Descrição |
@@ -171,7 +199,7 @@ Escaneie o QR code com o app **Expo Go** (iOS/Android) ou rode em emulador.
 | POST | `/api/audios` | Upload de áudio |
 | GET | `/api/audios/mine` | Gravações do usuário (`?showHidden=true`) |
 | DELETE | `/api/audios/:id` | Remove gravação (não auditada) |
-| PATCH | `/api/audios/:id/hide` | Oculta gravação auditada |
+| PATCH | `/api/audios/:id/hide` | Oculta gravação |
 | PATCH | `/api/audios/:id/unhide` | Desoculta gravação |
 
 ### Transcrição
@@ -197,26 +225,48 @@ Escaneie o QR code com o app **Expo Go** (iOS/Android) ou rode em emulador.
 ### Usuários (admin)
 | Método | Rota | Descrição |
 |---|---|---|
-| GET | `/api/admin/users` | Lista usuários |
+| GET | `/api/admin/users` | Lista usuários da empresa |
 | POST | `/api/admin/users` | Cria usuário |
-| PATCH | `/api/admin/users/:id` | Atualiza usuário |
+| PATCH | `/api/admin/users/:id` | Atualiza / desativa / reativa |
 | DELETE | `/api/admin/users/:id` | Remove usuário |
 | PUT | `/api/admin/users/:id/keyword-sets` | Define CPCs do usuário |
 
-### Admin
+### Configurações
 | Método | Rota | Descrição |
 |---|---|---|
-| GET | `/api/admin/audios` | Busca todas as gravações (`?q=&audited=yes\|no`) |
+| GET | `/api/settings` | Configurações do provedor (inclui config da empresa para ADMIN) |
+| PATCH | `/api/settings/provider` | Altera provedor global (SUPER_ADMIN) |
+| PATCH | `/api/settings/company` | Altera modo/provedor/chaves da empresa (ADMIN) |
+| GET | `/api/settings/openai-credits` | Consulta créditos OpenAI |
+
+### Admin — gravações
+| Método | Rota | Descrição |
+|---|---|---|
+| GET | `/api/admin/audios` | Busca todas as gravações da empresa (`?q=&audited=yes\|no`) |
 | PATCH | `/api/admin/audios/:id` | Atualiza campos estruturados |
+
+---
+
+## Endpoints — Super-Admin
+
+| Método | Rota | Descrição |
+|---|---|---|
+| GET | `/api/super-admin/stats` | Estatísticas por empresa e período |
+| GET | `/api/super-admin/companies` | Lista todas as empresas |
+| POST | `/api/super-admin/companies` | Cria empresa + primeiro admin |
+| PATCH | `/api/super-admin/companies/:id` | Atualiza nome ou status da empresa |
+| GET | `/api/super-admin/companies/:id/users` | Lista usuários de uma empresa |
+| GET | `/api/super-admin/companies/:id/config` | Lê config de provedor da empresa |
+| PATCH | `/api/super-admin/companies/:id/config` | Atualiza provedor/chaves de uma empresa |
 
 ---
 
 ## Webhook
 
 Cada CPC pode ter um webhook configurado com:
-- URL e método HTTP
+- URL e método HTTP (POST, PUT, PATCH)
 - Autenticação: Bearer, Basic ou API Key
-- Headers extras
+- Headers extras (JSON)
 - Template do body em JSON com tokens `{{NOME_DO_CAMPO}}`
 
 Tokens especiais disponíveis no template:
