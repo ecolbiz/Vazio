@@ -83,6 +83,7 @@ export default function RecordingsScreen() {
       await soundRef.current.unloadAsync();
       soundRef.current = null;
     }
+    await Audio.setAudioModeAsync({ allowsRecordingIOS: false, playsInSilentModeIOS: true });
     const { sound } = await Audio.Sound.createAsync({ uri: `${SERVER_URL}/${item.filePath}` });
     soundRef.current = sound;
     setPlayingId(item.id);
