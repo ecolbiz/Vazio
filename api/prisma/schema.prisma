@@ -8,9 +8,10 @@ datasource db {
 }
 
 model PlatformProvider {
-  id                      String   @id // "groq" | "openai"
+  id                      String   @id
   name                    String
   enabled                 Boolean  @default(true)
+  apiKey                  String?  // AES-256-GCM encrypted
   transcriptionCostPerMin Decimal  @default(0) @db.Decimal(10, 6)
   normalizationCostPer1k  Decimal  @default(0) @db.Decimal(10, 6)
   updatedAt               DateTime @updatedAt
