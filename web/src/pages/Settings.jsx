@@ -259,7 +259,7 @@ function KeywordSetsSection({ token, isAdmin }) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name: newName, keywords: valid, webhook: newWebhook }),
     });
-    if (res) {
+    if (res && res.ok) {
       const created = await res.json();
       setSets((s) => [...s, created]);
       setNewName('');
@@ -285,7 +285,7 @@ function KeywordSetsSection({ token, isAdmin }) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name: editName, keywords: valid, webhook: editWebhook }),
     });
-    if (res) {
+    if (res && res.ok) {
       const updated = await res.json();
       setSets((s) => s.map((x) => x.id === id ? updated : x));
       setEditingId(null);

@@ -1,6 +1,6 @@
 const prisma = require('../utils/prisma');
 
-const VALID_TYPES = ['String', 'Integer', 'Decimal', 'Date', 'Time', 'Datetime', 'Dropdown'];
+const VALID_TYPES = ['String', 'Integer', 'Decimal', 'Date', 'Time', 'Datetime', 'Dropdown', 'StartTime', 'EndTime'];
 
 function validateKeywords(keywords) {
   if (!Array.isArray(keywords) || keywords.length === 0) return false;
