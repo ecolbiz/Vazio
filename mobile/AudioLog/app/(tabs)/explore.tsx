@@ -11,6 +11,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -60,14 +61,29 @@ type TranscriptionData = {
 };
 
 function fmtHHMM(iso: string | null) {
-  if (!iso) return null;
+  if (!iso) return '';
   const d = new Date(iso);
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+function computeElapsed(startHHMM: string, endHHMM: string): string {
+  if (!startHHMM || !endHHMM) return '';
+  const [sh, sm] = startHHMM.split(':').map(Number);
+  const [eh, em] = endHHMM.split(':').map(Number);
+  if ([sh, sm, eh, em].some(isNaN)) return '';
+  let diff = (eh * 60 + em) - (sh * 60 + sm);
+  if (diff <= 0) diff += 24 * 60;
+  if (diff < 1) diff = 1;
+  const h = Math.floor(diff / 60);
+  const m = diff % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
 
 function TranscriptionViewer({ audioId, onClose }: { audioId: string; onClose: () => void }) {
   const [data, setData] = useState<TranscriptionData | null>(null);
   const [loadingT, setLoadingT] = useState(true);
+  const [editedFields, setEditedFields] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -77,22 +93,76 @@ function TranscriptionViewer({ audioId, onClose }: { audioId: string; onClose: (
         const res = await fetch(`${BASE_URL}/audios/${audioId}/transcription`, {
           headers: { Authorization: `Bearer ${token}` },
         });
-        if (res.ok) setData(await res.json());
+        if (res.ok) {
+          const t = await res.json();
+          setData(t);
+          // Pre-fill editable time fields from session if fields are empty
+          const kws: Keyword[] = t.keywordSet?.keywords || [];
+          const init: Record<string, string> = { ...(t.fields || {}) };
+          for (const kw of kws) {
+            if (kw.type === 'StartTime' && !init[kw.name]) init[kw.name] = fmtHHMM(t.sessionStartedAt);
+            if (kw.type === 'EndTime' && !init[kw.name]) init[kw.name] = fmtHHMM(t.sessionEndedAt);
+          }
+          const stKw = kws.find((kw) => kw.type === 'StartTime');
+          const etKw = kws.find((kw) => kw.type === 'EndTime');
+          if (stKw && etKw) {
+            const elapsed = computeElapsed(init[stKw.name] || '', init[etKw.name] || '');
+            if (elapsed) for (const kw of kws) { if (kw.type === 'ElapsedTime' && !init[kw.name]) init[kw.name] = elapsed; }
+          }
+          setEditedFields(init);
+        }
       } catch {}
       setLoadingT(false);
     })();
   }, [audioId]);
 
   const keywords: Keyword[] = data?.keywordSet?.keywords || Object.keys(data?.fields || {}).map((k) => ({ name: k, type: 'String' }));
+  const stKw = keywords.find((kw) => kw.type === 'StartTime');
+  const etKw = keywords.find((kw) => kw.type === 'EndTime');
+  const isAudited = !!data?.auditedAt;
+
+  function updateTimeField(name: string, type: string, value: string) {
+    setEditedFields((f) => {
+      const updated = { ...f, [name]: value };
+      const sv = type === 'StartTime' ? value : (f[stKw?.name || ''] || '');
+      const ev = type === 'EndTime' ? value : (f[etKw?.name || ''] || '');
+      const elapsed = computeElapsed(sv, ev);
+      if (elapsed) for (const kw of keywords) { if (kw.type === 'ElapsedTime') updated[kw.name] = elapsed; }
+      return updated;
+    });
+  }
+
+  async function handleSave() {
+    setSaving(true);
+    try {
+      const token = await getToken();
+      await fetch(`${BASE_URL}/audios/${audioId}/transcription`, {
+        method: 'PATCH',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fields: editedFields }),
+      });
+      setData((d) => d ? { ...d, fields: editedFields } : d);
+    } catch {}
+    setSaving(false);
+  }
+
+  const hasTimeFields = keywords.some((kw) => kw.type === 'StartTime' || kw.type === 'EndTime');
 
   return (
     <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <View style={tv.container}>
         <View style={tv.header}>
           <Text style={tv.title}>Transcrição</Text>
-          <TouchableOpacity onPress={onClose}>
-            <Text style={tv.close}>Fechar</Text>
-          </TouchableOpacity>
+          <View style={tv.headerRight}>
+            {hasTimeFields && !isAudited && (
+              <TouchableOpacity style={tv.saveBtn} onPress={handleSave} disabled={saving}>
+                <Text style={tv.saveBtnText}>{saving ? '...' : 'Salvar'}</Text>
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity onPress={onClose}>
+              <Text style={tv.close}>Fechar</Text>
+            </TouchableOpacity>
+          </View>
         </View>
         {loadingT ? (
           <View style={tv.centered}><ActivityIndicator size="large" color="#2563EB" /></View>
@@ -111,15 +181,34 @@ function TranscriptionViewer({ audioId, onClose }: { audioId: string; onClose: (
                 {keywords.map((kw) => {
                   const isStartTime = kw.type === 'StartTime';
                   const isEndTime = kw.type === 'EndTime';
-                  const sessionVal = isStartTime ? fmtHHMM(data.sessionStartedAt) : isEndTime ? fmtHHMM(data.sessionEndedAt) : null;
-                  const displayVal = (isStartTime || isEndTime) ? (sessionVal || '—') : (data.fields[kw.name] || '—');
+                  const isElapsedTime = kw.type === 'ElapsedTime';
+                  const liveElapsed = (isElapsedTime && stKw && etKw)
+                    ? computeElapsed(editedFields[stKw.name] || '', editedFields[etKw.name] || '')
+                    : null;
+                  const displayVal = isElapsedTime
+                    ? (liveElapsed || editedFields[kw.name] || '—')
+                    : (editedFields[kw.name] || data.fields[kw.name] || '—');
+
                   return (
                     <View key={kw.name} style={tv.fieldRow}>
                       <View style={tv.fieldLeft}>
                         <Text style={tv.fieldName}>{kw.name}</Text>
                         <Text style={tv.fieldType}>{kw.type}</Text>
                       </View>
-                      <Text style={[(isStartTime || isEndTime) ? tv.sessionVal : tv.fieldVal]}>{displayVal}</Text>
+                      {(isStartTime || isEndTime) && !isAudited ? (
+                        <TextInput
+                          style={tv.timeInput}
+                          value={editedFields[kw.name] || ''}
+                          onChangeText={(v) => updateTimeField(kw.name, kw.type, v)}
+                          placeholder="HH:MM"
+                          keyboardType="numbers-and-punctuation"
+                          maxLength={5}
+                        />
+                      ) : (
+                        <Text style={isElapsedTime ? tv.sessionVal : (isStartTime || isEndTime) ? tv.sessionVal : tv.fieldVal}>
+                          {displayVal}
+                        </Text>
+                      )}
                     </View>
                   );
                 })}
@@ -140,6 +229,9 @@ const tv = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#fff' },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingTop: 20, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: '#F3F4F6' },
   title: { fontSize: 18, fontWeight: '700', color: '#111' },
+  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  saveBtn: { paddingHorizontal: 14, paddingVertical: 6, borderRadius: 8, backgroundColor: '#2563EB' },
+  saveBtnText: { fontSize: 14, color: '#fff', fontWeight: '600' },
   close: { fontSize: 16, color: '#2563EB' },
   centered: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 32 },
   empty: { fontSize: 15, color: '#999', textAlign: 'center' },
@@ -154,6 +246,7 @@ const tv = StyleSheet.create({
   fieldType: { fontSize: 10, color: '#9CA3AF' },
   fieldVal: { flex: 1, fontSize: 14, color: '#111', textAlign: 'right' },
   sessionVal: { flex: 1, fontSize: 14, fontWeight: '700', color: '#D97706', textAlign: 'right', fontVariant: ['tabular-nums'] },
+  timeInput: { flex: 1, fontSize: 14, fontWeight: '700', color: '#D97706', textAlign: 'right', fontVariant: ['tabular-nums'], borderBottomWidth: 1, borderBottomColor: '#D97706', paddingVertical: 2, minWidth: 60 },
   fullText: { fontSize: 14, lineHeight: 22, color: '#374151', backgroundColor: '#F9FAFB', borderRadius: 10, padding: 14 },
 });
 

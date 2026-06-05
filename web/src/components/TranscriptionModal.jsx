@@ -1,6 +1,25 @@
 import { useEffect, useState } from 'react';
 import { apiFetch } from '../lib/api';
 
+function fmtHHMM(isoStr) {
+  if (!isoStr) return '';
+  const d = new Date(isoStr);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+function computeElapsed(startHHMM, endHHMM) {
+  if (!startHHMM || !endHHMM) return '';
+  const [sh, sm] = startHHMM.split(':').map(Number);
+  const [eh, em] = endHHMM.split(':').map(Number);
+  if (isNaN(sh) || isNaN(sm) || isNaN(eh) || isNaN(em)) return '';
+  let diff = (eh * 60 + em) - (sh * 60 + sm);
+  if (diff <= 0) diff += 24 * 60;
+  if (diff < 1) diff = 1;
+  const h = Math.floor(diff / 60);
+  const m = diff % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
 function stripJsonComments(str) {
   // Remove # and // line comments, then trailing commas before } or ]
   return str
@@ -141,20 +160,40 @@ export default function TranscriptionModal({ audio, token, user, onClose }) {
   const [showCurl, setShowCurl] = useState(false);
   const [saved, setSaved] = useState(false);
 
-  const [sessionTimes, setSessionTimes] = useState({ startedAt: null, endedAt: null });
-
   useEffect(() => {
     Promise.all([
       apiFetch(`/audios/${audio.id}/transcription`, { token }).then((r) => r?.json()),
       apiFetch('/keyword-sets', { token }).then((r) => r?.json()),
     ]).then(([t, ks]) => {
+      const loadedSets = Array.isArray(ks) ? ks : [];
       if (t && !t.error) {
         setTranscription(t);
-        setFields(t.fields || {});
-        setSelectedSetId(t.keywordSetId || '');
-        setSessionTimes({ startedAt: t.sessionStartedAt || null, endedAt: t.sessionEndedAt || null });
+        const setId = t.keywordSetId || '';
+        setSelectedSetId(setId);
+        const loadedFields = { ...(t.fields || {}) };
+
+        // Pre-fill StartTime/EndTime/ElapsedTime from session if fields are empty
+        const activeSet = loadedSets.find((s) => s.id === setId);
+        const kws = activeSet?.keywords || [];
+        for (const kw of kws) {
+          if (kw.type === 'StartTime' && !loadedFields[kw.name] && t.sessionStartedAt)
+            loadedFields[kw.name] = fmtHHMM(t.sessionStartedAt);
+          if (kw.type === 'EndTime' && !loadedFields[kw.name] && t.sessionEndedAt)
+            loadedFields[kw.name] = fmtHHMM(t.sessionEndedAt);
+        }
+        const stKw = kws.find((kw) => kw.type === 'StartTime');
+        const etKw = kws.find((kw) => kw.type === 'EndTime');
+        if (stKw && etKw) {
+          const elapsed = computeElapsed(loadedFields[stKw.name], loadedFields[etKw.name]);
+          if (elapsed) {
+            for (const kw of kws) {
+              if (kw.type === 'ElapsedTime' && !loadedFields[kw.name]) loadedFields[kw.name] = elapsed;
+            }
+          }
+        }
+        setFields(loadedFields);
       }
-      setKeywordSets(Array.isArray(ks) ? ks : []);
+      setKeywordSets(loadedSets);
       setLoading(false);
     });
   }, [audio.id, token]);
@@ -248,6 +287,8 @@ export default function TranscriptionModal({ audio, token, user, onClose }) {
 
   const activeSet = keywordSets.find((s) => s.id === selectedSetId);
   const keywords = activeSet?.keywords || Object.keys(fields).map((k) => ({ name: k, type: 'String' }));
+  const startTimeKw = keywords.find((kw) => typeof kw !== 'string' && kw.type === 'StartTime');
+  const endTimeKw = keywords.find((kw) => typeof kw !== 'string' && kw.type === 'EndTime');
 
   return (
     <div style={styles.overlay} onClick={(e) => e.target === e.currentTarget && onClose()}>
@@ -287,16 +328,18 @@ export default function TranscriptionModal({ audio, token, user, onClose }) {
                     const defaultPlaceholder = { Date: 'DD/MM/AAAA', Time: 'HH:MM', Datetime: 'DD/MM/AAAA HH:MM', Integer: '0', Decimal: `0.${'0'.repeat(kw.decimals ?? 2)}` }[type] || '';
                     const placeholder = kw.mask || defaultPlaceholder;
                     const isDropdown = type === 'Dropdown';
-                    const isSessionTime = type === 'StartTime' || type === 'EndTime';
-                    const sessionIso = type === 'StartTime' ? sessionTimes.startedAt : sessionTimes.endedAt;
-                    const sessionLabel = sessionIso
-                      ? new Date(sessionIso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
-                      : null;
+                    const isStartTime = type === 'StartTime';
+                    const isEndTime = type === 'EndTime';
+                    const isElapsedTime = type === 'ElapsedTime';
                     const dropdownOptions = isDropdown
                       ? (kw.options || []).map((o) =>
                           typeof o === 'string' ? { id: o, label: o } : { id: o.id ?? o.label, label: o.label }
                         )
                       : [];
+
+                    const liveElapsed = (isElapsedTime && startTimeKw && endTimeKw)
+                      ? computeElapsed(fields[startTimeKw.name] || '', fields[endTimeKw.name] || '')
+                      : null;
 
                     return (
                       <div key={name} style={styles.fieldRow}>
@@ -304,11 +347,34 @@ export default function TranscriptionModal({ audio, token, user, onClose }) {
                           <span style={styles.fieldKey}>{name}</span>
                           <span style={styles.fieldType}>{type}</span>
                         </div>
-                        {isSessionTime ? (
+                        {(isStartTime || isEndTime) ? (
+                          <input
+                            type="time"
+                            style={{ ...styles.fieldInput, ...(transcription?.auditedAt ? styles.fieldInputLocked : {}) }}
+                            value={fields[name] || ''}
+                            readOnly={!!transcription?.auditedAt}
+                            onChange={(e) => {
+                              if (transcription?.auditedAt) return;
+                              const val = e.target.value;
+                              setFields((f) => {
+                                const updated = { ...f, [name]: val };
+                                const sv = isStartTime ? val : (f[startTimeKw?.name] || '');
+                                const ev = isEndTime ? val : (f[endTimeKw?.name] || '');
+                                const elapsed = computeElapsed(sv, ev);
+                                if (elapsed) {
+                                  for (const ekw of keywords) {
+                                    if (typeof ekw !== 'string' && ekw.type === 'ElapsedTime') updated[ekw.name] = elapsed;
+                                  }
+                                }
+                                return updated;
+                              });
+                            }}
+                          />
+                        ) : isElapsedTime ? (
                           <div style={styles.sessionTimeBadge}>
-                            {sessionLabel
-                              ? <><span style={styles.sessionTimeIcon}>⏱</span><span style={styles.sessionTimeValue}>{sessionLabel}</span></>
-                              : <span style={styles.sessionTimeEmpty}>sem vínculo com cronômetro</span>
+                            {(liveElapsed || fields[name])
+                              ? <><span style={styles.sessionTimeIcon}>⏱</span><span style={styles.sessionTimeValue}>{liveElapsed || fields[name]}</span></>
+                              : <span style={styles.sessionTimeEmpty}>calculado ao normalizar</span>
                             }
                           </div>
                         ) : isDropdown ? (

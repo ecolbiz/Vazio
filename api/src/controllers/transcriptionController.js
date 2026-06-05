@@ -10,7 +10,7 @@ const INCLUDE = {
 function parseWithKeywords(text, keywordDefs) {
   const result = {};
   const upper = text.toUpperCase();
-  const NON_PARSEABLE = new Set(['Dropdown', 'StartTime', 'EndTime']);
+  const NON_PARSEABLE = new Set(['Dropdown', 'StartTime', 'EndTime', 'ElapsedTime']);
   const parseable = keywordDefs.filter((k) => !NON_PARSEABLE.has(k.type));
   const names = parseable.map((k) => k.name);
   for (const kw of names) {
@@ -110,6 +110,28 @@ function fmtHHMM(isoStr) {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
+function minsToHHMM(mins) {
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+function ceilElapsedMins(startISO, endISO) {
+  if (!startISO || !endISO) return null;
+  const diff = (new Date(endISO) - new Date(startISO)) / 1000;
+  return Math.max(1, Math.ceil(diff / 60));
+}
+
+function elapsedFromHHMM(startHHMM, endHHMM) {
+  if (!startHHMM || !endHHMM) return null;
+  const [sh, sm] = startHHMM.split(':').map(Number);
+  const [eh, em] = endHHMM.split(':').map(Number);
+  if (isNaN(sh) || isNaN(sm) || isNaN(eh) || isNaN(em)) return null;
+  let diff = (eh * 60 + em) - (sh * 60 + sm);
+  if (diff <= 0) diff += 24 * 60;
+  return Math.max(1, diff);
+}
+
 exports.normalize = async (req, res) => {
   const { id } = req.params;
   const audio = await prisma.audio.findUnique({
@@ -131,6 +153,19 @@ exports.normalize = async (req, res) => {
   for (const kw of keywords) {
     if (kw.type === 'StartTime' && audio.sessionStartedAt) prefilled[kw.name] = fmtHHMM(audio.sessionStartedAt);
     if (kw.type === 'EndTime' && audio.sessionEndedAt) prefilled[kw.name] = fmtHHMM(audio.sessionEndedAt);
+  }
+
+  // Compute ElapsedTime with ceiling: prefer raw session timestamps (second precision), fallback to HH:MM fields
+  const elapsedKws = keywords.filter((kw) => kw.type === 'ElapsedTime');
+  if (elapsedKws.length > 0) {
+    const stKw = keywords.find((kw) => kw.type === 'StartTime');
+    const etKw = keywords.find((kw) => kw.type === 'EndTime');
+    const mins = (audio.sessionStartedAt && audio.sessionEndedAt)
+      ? ceilElapsedMins(audio.sessionStartedAt, audio.sessionEndedAt)
+      : (stKw && etKw ? elapsedFromHHMM(prefilled[stKw.name], prefilled[etKw.name]) : null);
+    if (mins !== null) {
+      for (const kw of elapsedKws) prefilled[kw.name] = minsToHHMM(mins);
+    }
   }
 
   const { fields: normalized, tokens, provider } = await normalizeFields(t.fullText, prefilled, keywords, audio.companyId);

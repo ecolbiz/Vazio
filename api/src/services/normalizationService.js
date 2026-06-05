@@ -14,7 +14,7 @@ const FORMAT_HINTS = {
 async function normalizeFields(fullText, currentFields, keywords, companyId) {
   if (!keywords || keywords.length === 0) return { fields: currentFields, tokens: null, provider: null };
 
-  const NON_AI_TYPES = new Set(['Dropdown', 'StartTime', 'EndTime']);
+  const NON_AI_TYPES = new Set(['Dropdown', 'StartTime', 'EndTime', 'ElapsedTime']);
   const normalizable = keywords.filter((kw) => {
     const type = typeof kw === 'string' ? 'String' : kw.type;
     return !NON_AI_TYPES.has(type);

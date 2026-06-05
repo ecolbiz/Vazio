@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { apiFetch } from '../lib/api';
 
-const FIELD_TYPES = ['String', 'Integer', 'Decimal', 'Date', 'Time', 'Datetime', 'Dropdown', 'StartTime', 'EndTime'];
+const FIELD_TYPES = ['String', 'Integer', 'Decimal', 'Date', 'Time', 'Datetime', 'Dropdown', 'StartTime', 'EndTime', 'ElapsedTime'];
 const AUTH_TYPES = [
   { value: 'none', label: 'Sem autenticação' },
   { value: 'bearer', label: 'Bearer Token' },
@@ -111,6 +111,7 @@ const TYPE_HINTS = {
   Dropdown: 'lista de opções',
   StartTime: 'hora início (cronômetro)',
   EndTime: 'hora fim (cronômetro)',
+  ElapsedTime: 'tempo decorrido (auto)',
 };
 
 const DEFAULT_MASK = { Date: 'DD/MM/AAAA', Time: 'HH:MM', Datetime: 'DD/MM/AAAA HH:MM' };
