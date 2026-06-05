@@ -27,7 +27,8 @@ import {
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
-    shouldShowAlert: true,
+    shouldShowBanner: true,
+    shouldShowList: true,
     shouldPlaySound: false,
     shouldSetBadge: false,
   }),
@@ -67,6 +68,7 @@ export default function RecordScreen() {
   const [timerDisplay, setTimerDisplay] = useState('0:00');
   const timerStartRef = useRef<Date | null>(null);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const notifIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     setupNotificationChannel();
@@ -81,12 +83,33 @@ export default function RecordScreen() {
         intervalRef.current = setInterval(() => {
           setTimerDisplay(calcElapsed(start));
         }, 1000);
+        const savedNotifId = await getActiveNotifId();
+        if (savedNotifId) notifIdRef.current = savedNotifId;
       }
     })();
 
-    const appStateSub = AppState.addEventListener('change', (state) => {
+    const appStateSub = AppState.addEventListener('change', async (state) => {
       if (state === 'active' && timerStartRef.current) {
         setTimerDisplay(calcElapsed(timerStartRef.current));
+      }
+      if (state === 'background' && timerStartRef.current) {
+        // Cancel previous and resend so notification is fresh on lock screen
+        if (notifIdRef.current) {
+          try { await Notifications.dismissNotificationAsync(notifIdRef.current); } catch {}
+        }
+        try {
+          const timeStr = timerStartRef.current.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+          const id = await Notifications.scheduleNotificationAsync({
+            content: {
+              title: 'Jornada em andamento',
+              body: `Iniciada às ${timeStr} · ${calcElapsed(timerStartRef.current)}`,
+              ...(Platform.OS === 'android' && { sticky: true, channelId: 'timer' }),
+            },
+            trigger: null,
+          });
+          notifIdRef.current = id;
+          await setActiveNotifId(id);
+        } catch {}
       }
     });
 
@@ -176,6 +199,7 @@ export default function RecordScreen() {
           },
           trigger: null,
         });
+        notifIdRef.current = notifId;
         await setActiveNotifId(notifId);
       }
     } catch {}
@@ -194,9 +218,10 @@ export default function RecordScreen() {
 
     await clearActiveTimerStart();
 
-    const notifId = await getActiveNotifId();
+    const notifId = notifIdRef.current || await getActiveNotifId();
     if (notifId) {
       try { await Notifications.dismissNotificationAsync(notifId); } catch {}
+      notifIdRef.current = null;
       await clearActiveNotifId();
     }
 
