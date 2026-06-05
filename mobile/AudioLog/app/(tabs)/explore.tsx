@@ -1,6 +1,7 @@
 import { Audio } from 'expo-av';
+import { useFocusEffect } from '@react-navigation/native';
 import { router } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -20,8 +21,18 @@ type AudioItem = {
   status: 'PENDING' | 'TRANSCRIBED' | 'FAILED';
   hidden: boolean;
   createdAt: string;
+  durationSeconds?: number | null;
   transcription?: { auditedAt: string | null };
 };
+
+function fmtDuration(secs: number): string {
+  const h = Math.floor(secs / 3600);
+  const m = Math.floor((secs % 3600) / 60);
+  const s = Math.floor(secs % 60);
+  if (h > 0) return `${h}h ${String(m).padStart(2, '0')}m`;
+  if (m > 0) return `${m}m ${String(s).padStart(2, '0')}s`;
+  return `${s}s`;
+}
 
 function formatDate(iso: string) {
   return new Date(iso).toLocaleString('pt-BR', {
@@ -57,7 +68,7 @@ export default function RecordingsScreen() {
     setRefreshing(false);
   }
 
-  useEffect(() => { fetchAudios(); }, []);
+  useFocusEffect(useCallback(() => { fetchAudios(true); }, []));
 
   function toggleShowHidden() {
     const next = !showHidden;
@@ -192,6 +203,9 @@ export default function RecordingsScreen() {
                 <Text style={styles.date}>{formatDate(item.createdAt)}</Text>
                 <View style={styles.badges}>
                   <Text style={[styles.statusText, { color: st.color }]}>{st.text}</Text>
+                  {item.durationSeconds != null && (
+                    <Text style={styles.duration}>{fmtDuration(item.durationSeconds)}</Text>
+                  )}
                   {isAudited && (
                     <View style={styles.auditedBadge}>
                       <Text style={styles.auditedText}>Auditado</Text>
@@ -265,6 +279,7 @@ const styles = StyleSheet.create({
   date: { fontSize: 14, fontWeight: '600', color: '#222' },
   badges: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   statusText: { fontSize: 12, fontWeight: '500' },
+  duration: { fontSize: 12, fontWeight: '500', color: '#6B7280' },
   auditedBadge: {
     paddingHorizontal: 8,
     paddingVertical: 2,
