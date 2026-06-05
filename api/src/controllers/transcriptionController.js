@@ -10,7 +10,8 @@ const INCLUDE = {
 function parseWithKeywords(text, keywordDefs) {
   const result = {};
   const upper = text.toUpperCase();
-  const parseable = keywordDefs.filter((k) => k.type !== 'Dropdown');
+  const NON_PARSEABLE = new Set(['Dropdown', 'StartTime', 'EndTime']);
+  const parseable = keywordDefs.filter((k) => !NON_PARSEABLE.has(k.type));
   const names = parseable.map((k) => k.name);
   for (const kw of names) {
     const start = upper.indexOf(kw);
@@ -35,7 +36,10 @@ exports.get = async (req, res) => {
   if (!audio || audio.userId !== req.user.id) {
     return res.status(404).json({ error: 'Áudio não encontrado.' });
   }
-  res.json(audio.transcription);
+  const result = audio.transcription
+    ? { ...audio.transcription, sessionStartedAt: audio.sessionStartedAt, sessionEndedAt: audio.sessionEndedAt }
+    : null;
+  res.json(result);
 };
 
 exports.apply = async (req, res) => {
@@ -100,6 +104,12 @@ exports.unaudit = async (req, res) => {
   res.json(transcription);
 };
 
+function fmtHHMM(isoStr) {
+  if (!isoStr) return '';
+  const d = new Date(isoStr);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
 exports.normalize = async (req, res) => {
   const { id } = req.params;
   const audio = await prisma.audio.findUnique({
@@ -117,7 +127,13 @@ exports.normalize = async (req, res) => {
     t.keywordSet?.keywords ||
     Object.keys(t.fields || {}).map((k) => ({ name: k, type: 'String' }));
 
-  const { fields: normalized, tokens, provider } = await normalizeFields(t.fullText, t.fields || {}, keywords, audio.companyId);
+  const prefilled = { ...(t.fields || {}) };
+  for (const kw of keywords) {
+    if (kw.type === 'StartTime' && audio.sessionStartedAt) prefilled[kw.name] = fmtHHMM(audio.sessionStartedAt);
+    if (kw.type === 'EndTime' && audio.sessionEndedAt) prefilled[kw.name] = fmtHHMM(audio.sessionEndedAt);
+  }
+
+  const { fields: normalized, tokens, provider } = await normalizeFields(t.fullText, prefilled, keywords, audio.companyId);
 
   const updated = await prisma.transcription.update({
     where: { audioId: id },

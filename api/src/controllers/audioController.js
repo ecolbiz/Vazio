@@ -81,6 +81,21 @@ exports.unhideMine = async (req, res) => {
   res.status(204).send();
 };
 
+exports.patchSession = async (req, res) => {
+  const { id } = req.params;
+  const { sessionStartedAt, sessionEndedAt } = req.body;
+  const audio = await prisma.audio.findUnique({ where: { id } });
+  if (!audio || audio.userId !== req.user.id) return res.status(404).json({ error: 'Áudio não encontrado' });
+  const updated = await prisma.audio.update({
+    where: { id },
+    data: {
+      sessionStartedAt: sessionStartedAt ? new Date(sessionStartedAt) : null,
+      sessionEndedAt: sessionEndedAt ? new Date(sessionEndedAt) : null,
+    },
+  });
+  res.json(updated);
+};
+
 exports.searchAll = async (req, res) => {
   const { q = '', audited } = req.query;
   const where = {};

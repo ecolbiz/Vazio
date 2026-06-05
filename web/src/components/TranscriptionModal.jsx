@@ -141,6 +141,8 @@ export default function TranscriptionModal({ audio, token, user, onClose }) {
   const [showCurl, setShowCurl] = useState(false);
   const [saved, setSaved] = useState(false);
 
+  const [sessionTimes, setSessionTimes] = useState({ startedAt: null, endedAt: null });
+
   useEffect(() => {
     Promise.all([
       apiFetch(`/audios/${audio.id}/transcription`, { token }).then((r) => r?.json()),
@@ -150,6 +152,7 @@ export default function TranscriptionModal({ audio, token, user, onClose }) {
         setTranscription(t);
         setFields(t.fields || {});
         setSelectedSetId(t.keywordSetId || '');
+        setSessionTimes({ startedAt: t.sessionStartedAt || null, endedAt: t.sessionEndedAt || null });
       }
       setKeywordSets(Array.isArray(ks) ? ks : []);
       setLoading(false);
@@ -284,6 +287,11 @@ export default function TranscriptionModal({ audio, token, user, onClose }) {
                     const defaultPlaceholder = { Date: 'DD/MM/AAAA', Time: 'HH:MM', Datetime: 'DD/MM/AAAA HH:MM', Integer: '0', Decimal: `0.${'0'.repeat(kw.decimals ?? 2)}` }[type] || '';
                     const placeholder = kw.mask || defaultPlaceholder;
                     const isDropdown = type === 'Dropdown';
+                    const isSessionTime = type === 'StartTime' || type === 'EndTime';
+                    const sessionIso = type === 'StartTime' ? sessionTimes.startedAt : sessionTimes.endedAt;
+                    const sessionLabel = sessionIso
+                      ? new Date(sessionIso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+                      : null;
                     const dropdownOptions = isDropdown
                       ? (kw.options || []).map((o) =>
                           typeof o === 'string' ? { id: o, label: o } : { id: o.id ?? o.label, label: o.label }
@@ -296,7 +304,14 @@ export default function TranscriptionModal({ audio, token, user, onClose }) {
                           <span style={styles.fieldKey}>{name}</span>
                           <span style={styles.fieldType}>{type}</span>
                         </div>
-                        {isDropdown ? (
+                        {isSessionTime ? (
+                          <div style={styles.sessionTimeBadge}>
+                            {sessionLabel
+                              ? <><span style={styles.sessionTimeIcon}>⏱</span><span style={styles.sessionTimeValue}>{sessionLabel}</span></>
+                              : <span style={styles.sessionTimeEmpty}>sem vínculo com cronômetro</span>
+                            }
+                          </div>
+                        ) : isDropdown ? (
                           <select
                             style={{ ...styles.fieldInput, ...(transcription?.auditedAt ? styles.fieldInputLocked : {}), cursor: transcription?.auditedAt ? 'not-allowed' : 'pointer' }}
                             value={fields[name] || ''}
@@ -519,6 +534,18 @@ const styles = {
     cursor: 'not-allowed',
     background: 'var(--code-bg)',
   },
+  sessionTimeBadge: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 6,
+    padding: '7px 12px',
+    borderRadius: 8,
+    background: 'rgba(245,158,11,0.08)',
+    border: '1px solid rgba(245,158,11,0.3)',
+  },
+  sessionTimeIcon: { fontSize: 13 },
+  sessionTimeValue: { fontSize: 14, fontWeight: 600, color: '#d97706', fontFamily: 'var(--mono)' },
+  sessionTimeEmpty: { fontSize: 13, color: 'var(--text)', fontStyle: 'italic' },
   fullText: {
     padding: '14px 16px',
     background: 'var(--code-bg)',

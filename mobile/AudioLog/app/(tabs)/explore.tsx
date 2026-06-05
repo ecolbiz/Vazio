@@ -1,12 +1,14 @@
 import { Audio } from 'expo-av';
 import { useFocusEffect } from '@react-navigation/native';
 import { router } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   FlatList,
+  Modal,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -47,12 +49,121 @@ const STATUS_LABEL: Record<string, { text: string; color: string }> = {
   PENDING: { text: 'Processando', color: '#F59E0B' },
 };
 
+type Keyword = { name: string; type: string; options?: any[] };
+type TranscriptionData = {
+  fullText: string;
+  fields: Record<string, string>;
+  keywordSet?: { keywords: Keyword[] } | null;
+  auditedAt: string | null;
+  sessionStartedAt: string | null;
+  sessionEndedAt: string | null;
+};
+
+function fmtHHMM(iso: string | null) {
+  if (!iso) return null;
+  const d = new Date(iso);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+function TranscriptionViewer({ audioId, onClose }: { audioId: string; onClose: () => void }) {
+  const [data, setData] = useState<TranscriptionData | null>(null);
+  const [loadingT, setLoadingT] = useState(true);
+
+  useEffect(() => {
+    (async () => {
+      const token = await getToken();
+      if (!token) return;
+      try {
+        const res = await fetch(`${BASE_URL}/audios/${audioId}/transcription`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (res.ok) setData(await res.json());
+      } catch {}
+      setLoadingT(false);
+    })();
+  }, [audioId]);
+
+  const keywords: Keyword[] = data?.keywordSet?.keywords || Object.keys(data?.fields || {}).map((k) => ({ name: k, type: 'String' }));
+
+  return (
+    <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+      <View style={tv.container}>
+        <View style={tv.header}>
+          <Text style={tv.title}>Transcrição</Text>
+          <TouchableOpacity onPress={onClose}>
+            <Text style={tv.close}>Fechar</Text>
+          </TouchableOpacity>
+        </View>
+        {loadingT ? (
+          <View style={tv.centered}><ActivityIndicator size="large" color="#2563EB" /></View>
+        ) : !data ? (
+          <View style={tv.centered}><Text style={tv.empty}>Transcrição não disponível.</Text></View>
+        ) : (
+          <ScrollView contentContainerStyle={tv.body}>
+            {data.auditedAt && (
+              <View style={tv.auditedBanner}>
+                <Text style={tv.auditedText}>Auditado em {formatDate(data.auditedAt)}</Text>
+              </View>
+            )}
+            {keywords.length > 0 && (
+              <View style={tv.section}>
+                <Text style={tv.sectionLabel}>Campos extraídos</Text>
+                {keywords.map((kw) => {
+                  const isStartTime = kw.type === 'StartTime';
+                  const isEndTime = kw.type === 'EndTime';
+                  const sessionVal = isStartTime ? fmtHHMM(data.sessionStartedAt) : isEndTime ? fmtHHMM(data.sessionEndedAt) : null;
+                  const displayVal = (isStartTime || isEndTime) ? (sessionVal || '—') : (data.fields[kw.name] || '—');
+                  return (
+                    <View key={kw.name} style={tv.fieldRow}>
+                      <View style={tv.fieldLeft}>
+                        <Text style={tv.fieldName}>{kw.name}</Text>
+                        <Text style={tv.fieldType}>{kw.type}</Text>
+                      </View>
+                      <Text style={[(isStartTime || isEndTime) ? tv.sessionVal : tv.fieldVal]}>{displayVal}</Text>
+                    </View>
+                  );
+                })}
+              </View>
+            )}
+            <View style={tv.section}>
+              <Text style={tv.sectionLabel}>Transcrição completa</Text>
+              <Text style={tv.fullText}>{data.fullText || '(sem texto)'}</Text>
+            </View>
+          </ScrollView>
+        )}
+      </View>
+    </Modal>
+  );
+}
+
+const tv = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#fff' },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingTop: 20, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: '#F3F4F6' },
+  title: { fontSize: 18, fontWeight: '700', color: '#111' },
+  close: { fontSize: 16, color: '#2563EB' },
+  centered: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 32 },
+  empty: { fontSize: 15, color: '#999', textAlign: 'center' },
+  body: { padding: 20, gap: 24 },
+  auditedBanner: { backgroundColor: 'rgba(139,92,246,0.08)', borderRadius: 10, padding: 10, borderWidth: 1, borderColor: 'rgba(139,92,246,0.25)' },
+  auditedText: { fontSize: 13, color: '#8B5CF6', fontWeight: '600', textAlign: 'center' },
+  section: { gap: 10 },
+  sectionLabel: { fontSize: 11, fontWeight: '700', color: '#888', textTransform: 'uppercase', letterSpacing: 0.5 },
+  fieldRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: '#F3F4F6' },
+  fieldLeft: { gap: 2 },
+  fieldName: { fontSize: 13, fontWeight: '600', color: '#2563EB', fontVariant: ['small-caps'] },
+  fieldType: { fontSize: 10, color: '#9CA3AF' },
+  fieldVal: { flex: 1, fontSize: 14, color: '#111', textAlign: 'right' },
+  sessionVal: { flex: 1, fontSize: 14, fontWeight: '700', color: '#D97706', textAlign: 'right', fontVariant: ['tabular-nums'] },
+  fullText: { fontSize: 14, lineHeight: 22, color: '#374151', backgroundColor: '#F9FAFB', borderRadius: 10, padding: 14 },
+});
+
 export default function RecordingsScreen() {
   const [audios, setAudios] = useState<AudioItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [playingId, setPlayingId] = useState<string | null>(null);
   const [showHidden, setShowHidden] = useState(false);
+  const [transcriptionAudioId, setTranscriptionAudioId] = useState<string | null>(null);
   const soundRef = useRef<Audio.Sound | null>(null);
 
   async function fetchAudios(silent = false, includeHidden = showHidden) {
@@ -214,19 +325,30 @@ export default function RecordingsScreen() {
                 </View>
               </View>
 
-              {isAudited ? (
-                <TouchableOpacity style={styles.hideBtn} onPress={() => handleHide(item)}>
-                  <Text style={styles.hideBtnText}>Ocultar</Text>
-                </TouchableOpacity>
-              ) : (
-                <TouchableOpacity style={styles.deleteBtn} onPress={() => handleDelete(item)}>
-                  <Text style={styles.deleteIcon}>🗑</Text>
-                </TouchableOpacity>
-              )}
+              <View style={styles.cardActions}>
+                {item.status === 'TRANSCRIBED' && (
+                  <TouchableOpacity style={styles.viewBtn} onPress={() => setTranscriptionAudioId(item.id)}>
+                    <Text style={styles.viewBtnText}>Ver</Text>
+                  </TouchableOpacity>
+                )}
+                {isAudited ? (
+                  <TouchableOpacity style={styles.hideBtn} onPress={() => handleHide(item)}>
+                    <Text style={styles.hideBtnText}>Ocultar</Text>
+                  </TouchableOpacity>
+                ) : (
+                  <TouchableOpacity style={styles.deleteBtn} onPress={() => handleDelete(item)}>
+                    <Text style={styles.deleteIcon}>🗑</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
             </View>
           );
         }}
       />
+
+      {transcriptionAudioId && (
+        <TranscriptionViewer audioId={transcriptionAudioId} onClose={() => setTranscriptionAudioId(null)} />
+      )}
     </View>
   );
 }
@@ -289,6 +411,15 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(139,92,246,0.3)',
   },
   auditedText: { fontSize: 11, fontWeight: '600', color: '#8B5CF6' },
+  cardActions: { flexDirection: 'column', alignItems: 'flex-end', gap: 6 },
+  viewBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#2563EB',
+  },
+  viewBtnText: { fontSize: 12, color: '#2563EB', fontWeight: '600' },
   deleteBtn: { padding: 8 },
   deleteIcon: { fontSize: 18 },
   hideBtn: {

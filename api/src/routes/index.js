@@ -26,6 +26,7 @@ router.get('/audios/mine', auth, audioController.listMine);
 router.delete('/audios/:id', auth, audioController.deleteMine);
 router.patch('/audios/:id/hide', auth, audioController.hideMine);
 router.patch('/audios/:id/unhide', auth, audioController.unhideMine);
+router.patch('/audios/:id/session', auth, audioController.patchSession);
 
 router.get('/admin/audios', auth, audioController.searchAll);
 router.patch('/admin/audios/:id', auth, audioController.updateStructured);

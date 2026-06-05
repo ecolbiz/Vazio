@@ -62,9 +62,12 @@ Audio-log/
 - `fields` (JSON) — campos extraídos do CPC
 - `auditedAt`, `auditedByUserId` — travamento após auditoria
 
-### KeywordSet (CPC)
+### KeywordSet (CPC — Conjunto de Palavras-Chave)
+- Template de extração de dados com campos tipados. **CPC** é a sigla usada em toda a plataforma.
 - `companyId`, `keywords` (JSON array de objetos com `name`, `type`, etc.)
 - `webhook` (JSON) — config de envio externo
+- Tipos de campo: `String`, `Integer`, `Decimal`, `Date`, `Time`, `Datetime`, `Dropdown`, `StartTime`, `EndTime`
+- `StartTime` / `EndTime`: campos preenchidos automaticamente com os horários do cronômetro (sessão de trabalho) — sem chamada à IA
 
 ---
 

@@ -95,9 +95,20 @@ export default function SessionsScreen() {
   }
 
   async function linkAudio(sessionId: string, audio: AudioItem) {
+    const session = sessions.find((s) => s.id === sessionId);
     await updateSession(sessionId, { audioId: audio.id, audioDate: audio.createdAt });
     setSessions((p) => p.map((s) => (s.id === sessionId ? { ...s, audioId: audio.id, audioDate: audio.createdAt } : s)));
     setAudioModal(null);
+    if (session) {
+      try {
+        const token = await getToken();
+        await fetch(`${BASE_URL}/audios/${audio.id}/session`, {
+          method: 'PATCH',
+          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sessionStartedAt: session.startedAt, sessionEndedAt: session.endedAt }),
+        });
+      } catch {}
+    }
   }
 
   async function unlinkAudio(sessionId: string) {

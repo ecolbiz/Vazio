@@ -106,9 +106,11 @@ model Audio {
   extractedMedium String?
   extractedSubject String?
   status          AudioStatus @default(PENDING)
-  hidden          Boolean  @default(false)
-  durationSeconds Float?
-  createdAt       DateTime @default(now())
+  hidden           Boolean   @default(false)
+  durationSeconds  Float?
+  sessionStartedAt DateTime?
+  sessionEndedAt   DateTime?
+  createdAt        DateTime  @default(now())
   updatedAt       DateTime @updatedAt
 
   user          User           @relation(fields: [userId], references: [id])
